@@ -1,0 +1,58 @@
+{
+  "name": "Raid - Hexachromatic Hierarch (Osusowake Auto-Cheer)",
+  "description": "Hexachromatic Hierarch (Tengen) pub #quest/assist <=38% HP solo-carry (Osusowake) leech workflow for acc1 Ex B Party 1 (Priority 251). Enforces Deck 251 + strict Friend Lucifer/Zephyrus, automatically clicks Cheer (応援, +100 honors) on entry wipe so victory rewards are never missed.",
+  "questUrl": "https://game.granbluefantasy.jp/#quest/assist",
+  "mode": "assist",
+  "targetEnemy": "Hexachromatic Hierarch",
+  "targetRaidQuestId": "305491",
+  "element": "Wind",
+  "deckPriority": 251,
+  "strictDeck": true,
+  "raidSlot": 1,
+  "autoSetRaid": true,
+  "supporterPriority": [
+    "Lucifer 250",
+    "Lucifer 230",
+    "Zephyrus 250",
+    "Zephyrus 200",
+    "Lucifer",
+    "Zephyrus"
+  ],
+  "strictSupporter": true,
+  "evaluatorStrategy": "leech",
+  "minHpPct": 1,
+  "maxHpPct": 38,
+  "minPlayers": 1,
+  "maxPlayers": 5,
+  "minRaidScore": 20,
+  "adaptive": false,
+  "skipHostAbandoned": true,
+  "minRemainingSec": 120,
+  "honorGuard": false,
+  "minBatchClaim": 1,
+  "maxBatchClaim": 3,
+  "speedProfile": "fast",
+  "defaultRuns": 50,
+  "autoBerry": true,
+  "humanMotor": true,
+  "stopOnCaptcha": true,
+  "steps": [
+    {
+      "code": "wait_element",
+      "name": "Wait for Combat Ready or Entry Wipe",
+      "target": ".btn-attack-start",
+      "timeoutMs": 3000,
+      "optional": true
+    },
+    {
+      "code": "hexa_wind_combat",
+      "name": "Execute Quick V2 Burst or Instant Wipe Auto-Cheer",
+      "maxLoops": 2,
+      "delayAfterMs": 250
+    },
+    {
+      "code": "confirm_result",
+      "name": "Confirm Cheer / Result & Return to Assist"
+    }
+  ]
+}

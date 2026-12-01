@@ -27,6 +27,7 @@ import {
 } from '../types/workflow.types.js';
 import { AccountRegistry } from '../auth/account-registry.js';
 import { FinderSlotConfiguratorService } from '../services/navigation/index.js';
+import { HexaV2CombatService } from '../services/combat/hexa-v2-combat.service.js';
 
 // Modular Universal Sub-Services
 import {
@@ -432,6 +433,8 @@ export class UniversalWorkflowEngine {
       this.ctx.state.currentBattleHadGoldBar = false;
       this.ctx.state.currentBattleHadEternitySand = false;
       this.ctx.state.currentBattleHadBlueChest = false;
+      this.ctx.state.currentBattleOutcome = undefined;
+      this.ctx.state.currentBattleProvenanceCrystals = 0;
       this.ctx.state.totalCompletedRuns = totalCompleted;
 
       if (this.ctx.state.stopRequested) break;
@@ -576,14 +579,20 @@ export class UniversalWorkflowEngine {
       const runDuration = Date.now() - runStart;
       const runAudit = this.ctx.state.lastRunAuditReport || undefined;
 
+      const outcome = this.ctx.state.currentBattleOutcome;
+      const crystals = this.ctx.state.currentBattleProvenanceCrystals || 0;
+      const outcomeTag = outcome
+        ? ` [${outcome}${crystals > 0 ? ` | Crystals: ${crystals}` : ''}]`
+        : '';
+
       const result: WorkflowRunResult = {
         runNumber,
         durationMs: runDuration,
-        status: pipelineSuccess ? 'SUCCESS' : 'FAILED',
+        status: pipelineSuccess && outcome !== 'LOSE' ? 'SUCCESS' : 'FAILED',
         supporterName: 'N/A',
         honors: this.ctx.state.currentScore,
-        message: `Cleared in ${(runDuration / 1000).toFixed(1)}s. Honors: ${this.ctx.state.currentScore.toLocaleString()} pt`,
-        perfectExecution: runAudit ? runAudit.perfectExecution : pipelineSuccess,
+        message: `${outcome === 'LOSE' ? 'Defeated' : 'Cleared'} in ${(runDuration / 1000).toFixed(1)}s. Honors: ${this.ctx.state.currentScore.toLocaleString()} pt${outcomeTag}`,
+        perfectExecution: (runAudit ? runAudit.perfectExecution : pipelineSuccess) && outcome !== 'LOSE',
         stepAudit: runAudit
       };
 
@@ -785,6 +794,9 @@ export class UniversalWorkflowEngine {
         if (this.template.mode !== 'routine' && i > 0 && !skipEarlyExitCheck) {
           if (await this.combatResolution.isBattleEnded()) {
             if (!isPostBattleCleanup) {
+              if (!this.isSoloQuest()) {
+                await this.combatResolution.tryCheerIfWiped();
+              }
               await this.combatResolution.syncCurrentHonors();
               if (!this.stepMonitor.isQuietMode()) {
                 console.log(`[Run ${runNumber}] Battle concluded before Step ${i + 1} (${stepAction}). Exiting combat pipeline early. Final Honors: ${this.ctx.state.currentScore.toLocaleString()} pt.`);
@@ -1091,6 +1103,19 @@ export class UniversalWorkflowEngine {
 
       case 'guard':
         return await this.combatExecution.handleGuard(step);
+
+      case 'fatal_chain':
+        return await new HexaV2CombatService().activateFatalChain(this.page, this.combatResolution);
+
+      case 'hexa_wind_combat':
+        return await new HexaV2CombatService().executeHexaWindCombatLoop(
+          this.page,
+          this.combatExecution,
+          this.combatResolution,
+          this.ctx,
+          step,
+          runNumber
+        );
 
       case 'navigate':
         if (step.target) {

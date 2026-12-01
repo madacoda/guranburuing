@@ -1547,6 +1547,34 @@ export class CombatExecutionService {
         );
       }
 
+      const nextStep = Array.isArray(this.ctx.template?.steps)
+        ? this.ctx.template.steps[stepNum]
+        : undefined;
+      const nextIsReload = Boolean(nextStep && (nextStep.code || nextStep.action) === 'reload');
+
+      if (nextIsReload && netRes.resolved) {
+        const recastBefore = preState.recast || '0';
+        this.stepMonitor.recordStepReceipt({
+          runNumber: runNum,
+          stepNumber: stepNum,
+          step,
+          dynamicName: skillDisplayName || preState.abilityName,
+          status: 'CONFIRMED_NETWORK',
+          verified: true,
+          attempts: Math.max(1, totalAttemptsUsed),
+          durationMs: Date.now() - stepStart,
+          damageDealt: skillDmg,
+          honorsGained: skillHonors,
+          preState,
+          postState: preState,
+          networkConfirmed: true,
+          stateMutated: true,
+          recastTransition: `${recastBefore}->cd`
+        });
+        await this.logEnemyHpIfVerbose(`C${char}S${skill} Cast`);
+        return true;
+      }
+
       // 4. Advance CreateJS tweens naturally (WITHOUT forcing stage.gGameStatus.lock = false)
       // so chained animations (e.g. C1S1 Engage unlocking C1S2, or C1S2 Blitz Raid attack) settle cleanly
       // and the cast skill's recast/button state updates before the next step begins.
@@ -4154,7 +4182,12 @@ export class CombatExecutionService {
     }
 
     const isManual = this.isManualWorkflow();
-    await this.page.evaluate((manual: boolean, targetFps: number) => {
+    const shouldRestoreCaOn =
+      !step.preserveCaState &&
+      this.ctx.template.chargeAttack !== false &&
+      this.ctx.template.chargeAttack !== 'off' &&
+      this.ctx.template.chargeAttack !== 'hold';
+    await this.page.evaluate((manual: boolean, targetFps: number, restoreCaOn: boolean) => {
       const cjs = (window as any).createjs;
       if (cjs?.Ticker) {
         cjs.Ticker.framerate = targetFps;
@@ -4184,13 +4217,15 @@ export class CombatExecutionService {
           ready.click();
         }
       }
-      const lockBtn = document.querySelector('.btn-lock.lock1') as HTMLElement;
-      if (lockBtn && lockBtn.offsetParent !== null) {
-        const $ = (window as any).$ || (window as any).Zepto;
-        if ($) $(lockBtn).trigger('tap');
-        lockBtn.click();
+      if (restoreCaOn) {
+        const lockBtn = document.querySelector('.btn-lock.lock1') as HTMLElement;
+        if (lockBtn && lockBtn.offsetParent !== null) {
+          const $ = (window as any).$ || (window as any).Zepto;
+          if ($) $(lockBtn).trigger('tap');
+          lockBtn.click();
+        }
       }
-    }, isManual, config.TICKER_FPS).catch(() => null);
+    }, isManual, config.TICKER_FPS, shouldRestoreCaOn).catch(() => null);
 
     if (!isTurbo) await logNormalDelay(100, 0.1);
 
@@ -4198,7 +4233,7 @@ export class CombatExecutionService {
     // Only wait if there are subsequent combat actions in the pipeline (skip wait if reload is followed only by confirm_result)
     const remainingSteps = (this.ctx.template?.steps || []).slice(this.ctx.state.activeStepNum || 0);
     const hasSubsequentCombatSteps = remainingSteps.some(s =>
-      ['skill', 'summon', 'quick_call', 'attack', 'tap_ready', 'repeat', 'smart_full_auto'].includes((s.code || s.action) as string)
+      ['skill', 'summon', 'quick_call', 'attack', 'tap_ready', 'repeat', 'smart_full_auto', 'hexa_wind_combat', 'fatal_chain'].includes((s.code || s.action) as string)
     );
     if (hasSubsequentCombatSteps && this.ctx.state.lastAttackLockoutExpires > Date.now()) {
       const waitRemainingMs = this.ctx.state.lastAttackLockoutExpires - Date.now();

@@ -62,6 +62,9 @@ function resolveLeechTemplateName(input: string): string {
   if (clean === 'lindwurm' || clean === 'lindwurm-hl' || clean === 'empyreal-ascension' || clean === 'empyreal' || clean === 'emperial-ascension' || clean === 'emperial') {
     return 'raid-empyreal-ascension';
   }
+  if (clean === 'hexa' || clean === 'hexa-hl' || clean === 'tengen' || clean === 'hexachromatic' || clean === 'hexachromatic-hierarch' || clean === 'raid-hexa' || clean === 'raid-tengen' || clean === 'raid-hexachromatic-hierarch') {
+    return 'raid-hexachromatic-hierarch';
+  }
 
   // Fallback to direct name or leech prefix
   if (input.startsWith('leech-')) return input;

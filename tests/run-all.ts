@@ -339,6 +339,11 @@ const TEST_SUITES: TestSuite[] = [
     name: 'CDP Headless rAF FPS & Tab Recycle Optimization Tests',
     file: 'tests/test-cdp-raf-fps.ts',
     description: 'Verify HEADLESS_RAF_FPS local/prod defaults, 15/30/60fps diet script generation, and pre-goto recycleTab optimization'
+  },
+  {
+    name: 'Gold Bar Akasha & PBHL Simulator & Blindspot Tests',
+    file: 'tests/test-gold-bar-simulator.ts',
+    description: 'Verify 15 real-engine blindspot scenarios (BS-01..BS-15) and Monte Carlo Akasha/PBHL comparisons without hitting live CDP or logs'
   }
 ];
 

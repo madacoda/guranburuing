@@ -358,10 +358,29 @@ export class GoldBarHunterEngine implements IGoldBarHunterEngine {
         const match = playerText.match(/(\d+)\s*\/\s*(\d+)/);
         const players = match ? parseInt(match[1], 10) : 99;
         const maxPlayers = match ? parseInt(match[2], 10) : 18;
+        const jobImg = el.querySelector('.img-job-icon') as HTMLImageElement | null;
+        const jobAlt = (jobImg?.getAttribute('alt') || '').trim();
+        const jobSrc = (jobImg?.src || '').trim();
+        const hostAbandoned = jobAlt === '0' || (jobSrc !== '' && /\/job\/0(?:\.png)?(?:[?#]|$)/i.test(jobSrc));
+        const ownerJobId = jobAlt || (jobSrc.match(/\/job\/(\d+)/i)?.[1] ?? '');
+        const hostName = ((el.querySelector('.txt-request-name') as HTMLElement | null)?.innerText || '').trim();
+        const remText = ((el.querySelector('.prt-remaining-time') as HTMLElement | null)?.innerText || '').trim();
+        const hmsMatch = remText.match(/(\d+):(\d{2}):(\d{2})/);
+        const msMatch = !hmsMatch ? remText.match(/(\d+):(\d{2})/) : null;
+        const remainingTimeSec = hmsMatch
+          ? Number(hmsMatch[1]) * 3600 + Number(hmsMatch[2]) * 60 + Number(hmsMatch[3])
+          : (msMatch ? Number(msMatch[1]) * 60 + Number(msMatch[2]) : undefined);
         const raidId = el.dataset?.raidId || el.getAttribute('data-raid-id') || '';
-        return { index, raidId, hpPct, players, maxPlayers, isVisible };
+        return { index, raidId, hpPct, players, maxPlayers, ownerJobId, hostAbandoned, hostName, remainingTimeSec, isVisible };
       }).filter(Boolean) as any[];
     }, filterSpec).catch(() => []);
+
+    const abandoned = candidates.filter(c => c && c.isVisible && c.hostAbandoned);
+    if (abandoned.length > 0) {
+      console.log(
+        `[GoldBarHunter] 🚫 Skipped ${abandoned.length} host-abandoned raid(s) (owner_job_id=0: ${abandoned.map(a => a.raidId || a.hostName || 'unknown').join(', ')})`
+      );
+    }
 
     const now = Date.now();
     for (const [id, ts] of this.deadRaidIds.entries()) {
@@ -369,7 +388,7 @@ export class GoldBarHunterEngine implements IGoldBarHunterEngine {
     }
 
     const eligible = RaidVelocityTracker.recordBatch(
-      candidates.filter(c => c && c.isVisible && c.raidId && !this.deadRaidIds.has(c.raidId)),
+      candidates.filter(c => c && c.isVisible && c.raidId && !c.hostAbandoned && !this.deadRaidIds.has(c.raidId)),
       now
     );
     if (eligible.length === 0) return null;
@@ -381,7 +400,8 @@ export class GoldBarHunterEngine implements IGoldBarHunterEngine {
       minHpPct: this.raidDef.sweetSpotMinHp,
       maxPlayers: this.raidDef.sweetSpotMaxPlayers,
       minScore: 0,
-      deadRaidIds: this.deadRaidIds
+      deadRaidIds: this.deadRaidIds,
+      skipHostAbandoned: true
     }).best;
 
     // Priority 2: Backup sweet spot (ranked by RaidEvaluator score)
@@ -392,7 +412,8 @@ export class GoldBarHunterEngine implements IGoldBarHunterEngine {
         minHpPct: this.raidDef.sweetSpotBackupMinHp,
         maxPlayers: this.raidDef.sweetSpotBackupMaxPlayers,
         minScore: 0,
-        deadRaidIds: this.deadRaidIds
+        deadRaidIds: this.deadRaidIds,
+        skipHostAbandoned: true
       }).best;
     }
 

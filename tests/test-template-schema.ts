@@ -30,7 +30,7 @@ const recognizedActionCodes = new Set([
   'dismiss_popups', 'loop_while', 'loop_until', 'do_until_finish',
   'run_daily_target', 'select_supporter', 'condition', 'auto_fate_episode',
   'log_enemy_hp', 'exit_if_dead', 'exit_if_hp', 'wait_wave', 'wait_for_wave',
-  'wait_full_load'
+  'wait_full_load', 'fatal_chain', 'hexa_wind_combat'
 ]);
 
 function verifyStepActions(steps: any[], fileName: string) {

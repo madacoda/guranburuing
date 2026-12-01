@@ -62,6 +62,9 @@ export function resolveFarmTemplateName(input: string): string {
   if (clean === 'lindwurm' || clean === 'lindwurm-hl' || clean === 'empyreal-ascension' || clean === 'empyreal' || clean === 'emperial-ascension' || clean === 'emperial') {
     return 'raid-empyreal-ascension';
   }
+  if (clean === 'hexa' || clean === 'hexa-hl' || clean === 'tengen' || clean === 'hexachromatic' || clean === 'hexachromatic-hierarch') {
+    return 'raid-hexachromatic-hierarch';
+  }
 
   // Fallback to direct name or farm prefix
   if (input.startsWith('farm-') || input.startsWith('raid-') || input.startsWith('leech-')) return input;

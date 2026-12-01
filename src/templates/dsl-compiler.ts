@@ -85,6 +85,8 @@ const RX_ACT_WAIT_ELEMENT = /wait[\s_]*element[\s_]+(.+)/i;
 const RX_ACT_WAIT_WAVE = /^(?:wait_wave|wait_for_wave|wait[\s_]+wave)\s*(\d+)?/i;
 const RX_ACT_WAIT_MS = /(?:wait|sleep|delay)\s*(\d+)/i;
 const RX_ACT_SMART_FA = /^(?:smart_full_auto|fast_full_auto|smart_auto|fast_auto)/i;
+const RX_ACT_FATAL_CHAIN = /^fatal_chain\b/i;
+const RX_ACT_HEXA_WIND_COMBAT = /^(?:hexa_wind_combat|hexa_combat)\b/i;
 const RX_ACT_FULL_AUTO = /^full_auto\b/i;
 const RX_ACT_SEMI_AUTO = /semi_auto/i;
 const RX_ACT_AUTO = /^auto\b/i;
@@ -95,7 +97,7 @@ const RX_ACT_EVAL = /eval\s+(.+)/i;
 const RX_ACT_CLICK = /click\s+(.+)/i;
 const RX_ACT_BACK = /^(?:click[\s_]*)?(?:back[\s_]*button|back|browser_back|go_back)\b/i;
 
-const COMBAT_CODES = new Set(['skill', 'summon', 'quick_call', 'attack', 'smart_full_auto']);
+const COMBAT_CODES = new Set(['skill', 'summon', 'quick_call', 'attack', 'smart_full_auto', 'fatal_chain', 'hexa_wind_combat']);
 
 function checkStepsHaveCombat(st: WorkflowStep[]): boolean {
   for (let i = 0; i < st.length; i++) {
@@ -1235,7 +1237,23 @@ export function parseSingleDslAction(
     };
   }
 
-  // 18. Auto / Smart Full Auto / Full Auto / Semi Auto
+  // 18. Auto / Smart Full Auto / Full Auto / Semi Auto / V2 Hexa & Fatal Chain
+  if (RX_ACT_HEXA_WIND_COMBAT.test(line)) {
+    return {
+      id: `step_${stepIndex}`,
+      name: 'Execute Wind Kengo V2 Omen-Aware Combat Loop',
+      code: 'hexa_wind_combat',
+      action: 'hexa_wind_combat'
+    };
+  }
+  if (RX_ACT_FATAL_CHAIN.test(line)) {
+    return {
+      id: `step_${stepIndex}`,
+      name: 'Activate V2 Fatal Chain',
+      code: 'fatal_chain',
+      action: 'fatal_chain'
+    };
+  }
   if (RX_ACT_SMART_FA.test(line)) {
     return {
       id: `step_${stepIndex}`,

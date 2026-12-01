@@ -1,0 +1,62 @@
+{
+  "name": "Raid - Hexachromatic Hierarch (Wind Kengo)",
+  "description": "Hexachromatic Hierarch (Tengen) V2 Omen-Aware Wind Kengo assist workflow for acc1 Ex B Party 1 (Priority 251: Kengo + Charlotta + Catura + Seofon 150, Backline: Katzelia + Ewiyar). Activates Deck 251, configures Finder Slot 1 via Stage 12091 -> Quest 305491, picks Friend Lucifer Lv250 (or Zephyrus), and handles 40% Iridis Liberatio, Fatal Chain, 2M-hit, 4x TA, 5 CA, 36-hit, Dispel, Debuff, and Skill omens.",
+  "questUrl": "https://game.granbluefantasy.jp/#quest/assist",
+  "mode": "assist",
+  "targetEnemy": "Hexachromatic Hierarch",
+  "targetRaidQuestId": "305491",
+  "element": "Wind",
+  "deckPriority": 251,
+  "strictDeck": true,
+  "raidSlot": 1,
+  "autoSetRaid": true,
+  "supporterPriority": [
+    "Lucifer 250",
+    "Lucifer 230",
+    "Zephyrus 250",
+    "Zephyrus 200",
+    "Lucifer",
+    "Zephyrus"
+  ],
+  "strictSupporter": true,
+  "evaluatorStrategy": "honor",
+  "minHpPct": 80,
+  "maxHpPct": 100,
+  "minPlayers": 1,
+  "maxPlayers": 5,
+  "minRaidScore": 40,
+  "adaptive": false,
+  "skipHostAbandoned": true,
+  "minRemainingSec": 180,
+  "honorGuard": false,
+  "minBatchClaim": 1,
+  "maxBatchClaim": 3,
+  "speedProfile": "fast",
+  "defaultRuns": 50,
+  "autoBerry": true,
+  "humanMotor": true,
+  "stopOnCaptcha": true,
+  "steps": [
+    {
+      "code": "wait_element",
+      "name": "Wait for Combat Screen Ready",
+      "target": ".btn-attack-start",
+      "timeoutMs": 4000,
+      "optional": true
+    },
+    {
+      "code": "reload",
+      "name": "Reload F5 (Initial Entry Sync)"
+    },
+    {
+      "code": "hexa_wind_combat",
+      "name": "Execute Wind Kengo V2 Omen-Aware Combat Loop",
+      "maxLoops": 35,
+      "delayAfterMs": 300
+    },
+    {
+      "code": "confirm_result",
+      "name": "Confirm Battle Result & Rerun"
+    }
+  ]
+}

@@ -12,7 +12,7 @@ console.log('===================================================================
 const args = process.argv.slice(2);
 
 // Parse flags and arguments
-const isWindowed = !args.includes('--headless'); // Default windowed for live visual feedback
+const isWindowed = (args.includes('--windowed') || args.includes('--headful') || args.includes('-w')) && !args.includes('--headless');
 const isHeadless = !isWindowed;
 
 // Extract max-boxes flag or positional

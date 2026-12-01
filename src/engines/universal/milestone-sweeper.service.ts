@@ -96,6 +96,8 @@ export class MilestoneSweeperService {
     const prevHadGoldBar = this.ctx.state.currentBattleHadGoldBar;
     const prevHadEternitySand = this.ctx.state.currentBattleHadEternitySand;
     const prevHadBlueChest = this.ctx.state.currentBattleHadBlueChest;
+    const prevOutcome = this.ctx.state.currentBattleOutcome;
+    const prevCrystals = this.ctx.state.currentBattleProvenanceCrystals;
     this.ctx.state.isClaimingPending = true;
 
     try {
@@ -245,9 +247,10 @@ export class MilestoneSweeperService {
         const sandDetected = sandDomCheck.hasEternitySand || payloadHasEternitySand;
 
         const claimedHonors = await this.combatResolution.syncCurrentHonors();
-        if (claimedHonors > 0) {
-          console.log(`[Workflow] Claimed Battle #${claimedCount + 1} settled with ${claimedHonors.toLocaleString()} honors.`);
-        }
+        const outcomeInfo = await this.combatResolution.inspectResultOutcomeAndLoot();
+        console.log(
+          `[Workflow] Claimed Battle #${claimedCount + 1} (Raid ${activeClaimedRaidId || '?'}) | Outcome: ${outcomeInfo.outcome} | Honors: ${claimedHonors.toLocaleString()} pt | Loot: ${outcomeInfo.lootItemCount} item(s)${outcomeInfo.provenanceCrystals > 0 ? ` (Provenance Crystal x${outcomeInfo.provenanceCrystals})` : ''}`
+        );
 
         if (dropDetected) {
           const finalRaidId = domCheck.raidId || activeClaimedRaidId || 'Pending Claim';
@@ -399,6 +402,8 @@ export class MilestoneSweeperService {
       this.ctx.state.currentBattleHadGoldBar = prevHadGoldBar;
       this.ctx.state.currentBattleHadEternitySand = prevHadEternitySand;
       this.ctx.state.currentBattleHadBlueChest = prevHadBlueChest;
+      this.ctx.state.currentBattleOutcome = prevOutcome;
+      this.ctx.state.currentBattleProvenanceCrystals = prevCrystals;
     }
 
     return claimedCount;

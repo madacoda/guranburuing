@@ -39,121 +39,122 @@ assert.strictEqual(GOLD_BAR_RAID_CATALOG.pbhl.defaultTargetScore, 1500000, 'Cata
 assert.strictEqual(GOLD_BAR_RAID_CATALOG.go.defaultTargetScore, 1500000, 'Catalog go defaultTargetScore is 1,500,000');
 console.log('  ✅ [PASS] All 4 templates & catalog entries have targetScore = 1,500,000 pt');
 
-console.log('\n--- 3. Testing Step Uniformity Across All Gold Bar Raids (Including Multi-Raid Rotator) ---');
-assert.strictEqual(akasha.steps.length, 13, `gb-akasha step count must be 13, got ${akasha.steps.length}`);
-assert.strictEqual(pbhl.steps.length, 13, `gb-pbhl step count must be 13, got ${pbhl.steps.length}`);
+console.log('\n--- 3. Testing Optimized Akasha (9-Step Dark Turbo) & PBHL (17-Step Fire Turbo) + GO/Farm ---');
+assert.strictEqual(akasha.telemetryMode, 'off', `gb-akasha telemetryMode must be 'off', got ${akasha.telemetryMode}`);
+assert.strictEqual(pbhl.telemetryMode, 'off', `gb-pbhl telemetryMode must be 'off', got ${pbhl.telemetryMode}`);
+assert.strictEqual(akasha.speedProfile, 'turbo', `gb-akasha speedProfile must be 'turbo', got ${akasha.speedProfile}`);
+assert.strictEqual(pbhl.speedProfile, 'turbo', `gb-pbhl speedProfile must be 'turbo', got ${pbhl.speedProfile}`);
+assert.strictEqual(akasha.element, 'Dark', `gb-akasha element must be 'Dark', got ${akasha.element}`);
+assert.strictEqual(pbhl.element, 'Fire', `gb-pbhl element must be 'Fire', got ${pbhl.element}`);
+assert.strictEqual(akasha.deckPriority, 133, `gb-akasha deckPriority must be 133, got ${akasha.deckPriority}`);
+assert.strictEqual(pbhl.deckPriority, 83, `gb-pbhl deckPriority must be 83, got ${pbhl.deckPriority}`);
+assert.strictEqual(akasha.steps.length, 9, `gb-akasha step count must be 9, got ${akasha.steps.length}`);
+assert.strictEqual(pbhl.steps.length, 17, `gb-pbhl step count must be 17, got ${pbhl.steps.length}`);
 assert.strictEqual(go.steps.length, 13, `gb-go step count must be 13, got ${go.steps.length}`);
 assert.strictEqual(farm.steps.length, 13, `gb-farm step count must be 13, got ${farm.steps.length}`);
 
-// Compare each step across all four
-for (let i = 0; i < akasha.steps.length; i++) {
-  const sA = akasha.steps[i];
-  const sP = pbhl.steps[i];
+// Compare gb-go and gb-farm across all 13 steps
+for (let i = 0; i < go.steps.length; i++) {
   const sG = go.steps[i];
   const sF = farm.steps[i];
-
-  assert.strictEqual(sA.code, sP.code, `Step ${i + 1} code mismatch: akasha (${sA.code}) vs pbhl (${sP.code})`);
-  assert.strictEqual(sA.code, sG.code, `Step ${i + 1} code mismatch: akasha (${sA.code}) vs go (${sG.code})`);
-  assert.strictEqual(sA.code, sF.code, `Step ${i + 1} code mismatch: akasha (${sA.code}) vs farm (${sF.code})`);
-
-  if (sA.character !== undefined) {
-    assert.strictEqual(sA.character, sP.character, `Step ${i + 1} character mismatch: ${sA.character} vs ${sP.character}`);
-    assert.strictEqual(sA.character, sG.character, `Step ${i + 1} character mismatch: ${sA.character} vs ${sG.character}`);
-    assert.strictEqual(sA.character, sF.character, `Step ${i + 1} character mismatch: ${sA.character} vs ${sF.character}`);
-  }
-  if (sA.skill !== undefined) {
-    assert.strictEqual(sA.skill, sP.skill, `Step ${i + 1} skill mismatch: ${sA.skill} vs ${sP.skill}`);
-    assert.strictEqual(sA.skill, sG.skill, `Step ${i + 1} skill mismatch: ${sA.skill} vs ${sG.skill}`);
-    assert.strictEqual(sA.skill, sF.skill, `Step ${i + 1} skill mismatch: ${sA.skill} vs ${sF.skill}`);
-  }
-  if (sA.ensureCast !== undefined) {
-    assert.strictEqual(sA.ensureCast, sP.ensureCast, `Step ${i + 1} ensureCast mismatch: ${sA.ensureCast} vs ${sP.ensureCast}`);
-    assert.strictEqual(sA.ensureCast, sG.ensureCast, `Step ${i + 1} ensureCast mismatch: ${sA.ensureCast} vs ${sG.ensureCast}`);
-    assert.strictEqual(sA.ensureCast, sF.ensureCast, `Step ${i + 1} ensureCast mismatch: ${sA.ensureCast} vs ${sF.ensureCast}`);
-  }
+  assert.strictEqual(sG.code, sF.code, `GO/Farm Step ${i + 1} code mismatch: go (${sG.code}) vs farm (${sF.code})`);
+  assert.strictEqual(sG.character, sF.character, `GO/Farm Step ${i + 1} character mismatch: ${sG.character} vs ${sF.character}`);
+  assert.strictEqual(sG.skill, sF.skill, `GO/Farm Step ${i + 1} skill mismatch: ${sG.skill} vs ${sF.skill}`);
+  assert.strictEqual(sG.ensureCast, sF.ensureCast, `GO/Farm Step ${i + 1} ensureCast mismatch: ${sG.ensureCast} vs ${sF.ensureCast}`);
 }
-console.log('  ✅ [PASS] Step-by-step pipeline is 100% IDENTICAL across gb-akasha, gb-pbhl, gb-go, and gb-farm');
+console.log('  ✅ [PASS] Verified gb-akasha (9 steps, Dark #133, turbo, telemetry off), gb-pbhl (17 steps, Fire #83, turbo, telemetry off), and gb-go/gb-farm (13 steps)');
 
-console.log('\n--- 3b. Testing Unified Supporter Party Selection (All Same Party) ---');
+console.log('\n--- 3b. Testing Supporter Selection & Mandatory Death Name Safety ---');
 assert.deepStrictEqual(akasha.supporterPriority, ['Hades'], 'gb-akasha must use Hades party');
-assert.deepStrictEqual(pbhl.supporterPriority, ['Hades'], 'gb-pbhl must use Hades party');
+assert.deepStrictEqual(pbhl.supporterPriority, ['Agni'], 'gb-pbhl must use Agni Fire party');
 assert.deepStrictEqual(go.supporterPriority, ['Hades'], 'gb-go must use Hades party');
 assert.deepStrictEqual(farm.supporterPriority, ['Hades'], 'gb-farm must use Hades party');
-console.log('  ✅ [PASS] Supporter priority unified to ["Hades"] across all Gold Bar routines');
+for (const tmpl of [akasha, pbhl]) {
+  for (const s of tmpl.steps) {
+    if (s.code === 'quick_call' || s.code === 'summon') {
+      assert(!(s.name || '').toLowerCase().includes('death'), `Unsafe "death" substring in step name: ${s.name}`);
+    }
+  }
+}
+console.log('  ✅ [PASS] Supporter priorities verified (Akasha/GO/Farm: Hades, PBHL: Agni) & zero "death" abort traps');
 
-console.log('\n--- 4. Testing Exact Required Steps Sequence ---');
-// Step 1: Wait for loading / interactable
+console.log('\n--- 4. Testing Exact Required Steps Sequence (Akasha 9-Step & PBHL 17-Step) ---');
+// Akasha 9-step sequence: wait_element -> quick_call -> reload -> C4S4 -> C2S1 -> C3S1 -> attack -> reload -> confirm_result
 assert.strictEqual(akasha.steps[0].code, 'wait_element');
 assert.strictEqual(akasha.steps[0].target, '.btn-attack-start');
-console.log('  [Step 1]  ✅ wait_element (target: .btn-attack-start)');
-
-// Step 2: Wait a bit
-assert.strictEqual(akasha.steps[1].code, 'wait_random');
-assert.strictEqual(akasha.steps[1].minMs, 120);
-assert.strictEqual(akasha.steps[1].maxMs, 250);
-console.log('  [Step 2]  ✅ wait_random (120ms - 250ms) - make sure all interactable');
-
-// Step 3: C4S1 (ensureCast)
-assert.strictEqual(akasha.steps[2].code, 'skill');
-assert.strictEqual(akasha.steps[2].character, 4);
-assert.strictEqual(akasha.steps[2].skill, 1);
-assert.strictEqual(akasha.steps[2].ensureCast, true);
-console.log('  [Step 3]  ✅ C4S1 (ensureCast: true)');
-
-// Step 4: Quick call
-assert.strictEqual(akasha.steps[3].code, 'quick_call');
-console.log('  [Step 4]  ✅ quick_call (summoned)');
-
-// Step 5: Reload
-assert.strictEqual(akasha.steps[4].code, 'reload');
-console.log('  [Step 5]  ✅ reload (post-summon animation cancel)');
-
-// Step 6: C3S1
+assert.strictEqual(akasha.steps[1].code, 'quick_call');
+assert.strictEqual(akasha.steps[1].ensureCast, true);
+assert.strictEqual(akasha.steps[1].waitForNetwork, 'summon_result.json');
+assert.strictEqual(akasha.steps[2].code, 'reload');
+assert.strictEqual(akasha.steps[3].code, 'skill');
+assert.strictEqual(akasha.steps[3].character, 4);
+assert.strictEqual(akasha.steps[3].skill, 4);
+assert.strictEqual(akasha.steps[3].optional, true);
+assert.strictEqual(akasha.steps[3].ensureCast, true);
+assert.strictEqual(akasha.steps[4].code, 'skill');
+assert.strictEqual(akasha.steps[4].character, 2);
+assert.strictEqual(akasha.steps[4].skill, 1);
+assert.strictEqual(akasha.steps[4].ensureCast, true);
 assert.strictEqual(akasha.steps[5].code, 'skill');
 assert.strictEqual(akasha.steps[5].character, 3);
 assert.strictEqual(akasha.steps[5].skill, 1);
-console.log('  [Step 6]  ✅ C3S1');
+assert.strictEqual(akasha.steps[5].ensureCast, true);
+assert.strictEqual(akasha.steps[6].code, 'attack');
+assert.strictEqual(akasha.steps[6].ensureCast, true);
+assert.strictEqual(akasha.steps[6].waitForNetwork, 'normal_attack_result.json');
+assert.strictEqual(akasha.steps[7].code, 'reload');
+assert.strictEqual(akasha.steps[8].code, 'confirm_result');
+console.log('  ✅ [PASS] Akasha 9-step Dark Ereshkigal + Yatima turbo rotation validated');
 
-// Step 7: C2S1
-assert.strictEqual(akasha.steps[6].code, 'skill');
-assert.strictEqual(akasha.steps[6].character, 2);
-assert.strictEqual(akasha.steps[6].skill, 1);
-console.log('  [Step 7]  ✅ C2S1');
-
-// Step 8: Attack
-assert.strictEqual(akasha.steps[7].code, 'attack');
-console.log('  [Step 8]  ✅ attack');
-
-// Step 9: Reload
-assert.strictEqual(akasha.steps[8].code, 'reload');
-console.log('  [Step 9]  ✅ reload');
-
-// Step 10: Wait a bit, randomize / human like
-assert.strictEqual(akasha.steps[9].code, 'wait_random');
-assert.strictEqual(akasha.steps[9].minMs, 150);
-assert.strictEqual(akasha.steps[9].maxMs, 300);
-console.log('  [Step 10] ✅ wait_random (150ms - 300ms, human-like delay)');
-
-// Step 11: Attack again
-assert.strictEqual(akasha.steps[10].code, 'attack');
-console.log('  [Step 11] ✅ attack again');
-
-// Step 12: Reload
-assert.strictEqual(akasha.steps[11].code, 'reload');
-console.log('  [Step 12] ✅ reload');
-
-// Step 13: Confirm result
-assert.strictEqual(akasha.steps[12].code, 'confirm_result');
-console.log('  [Step 13] ✅ confirm_result');
+// PBHL 17-step sequence: wait_element -> quick_call -> reload -> C4S4 -> C4S1 -> C3S3 -> reload -> C1S3 -> reload -> attack -> reload -> exit_if_score -> C1S1 -> C2S1 -> attack -> reload -> confirm_result
+assert.strictEqual(pbhl.steps[0].code, 'wait_element');
+assert.strictEqual(pbhl.steps[1].code, 'quick_call');
+assert.strictEqual(pbhl.steps[1].ensureCast, true);
+assert.strictEqual(pbhl.steps[2].code, 'reload');
+assert.strictEqual(pbhl.steps[3].code, 'skill');
+assert.strictEqual(pbhl.steps[3].character, 4);
+assert.strictEqual(pbhl.steps[3].skill, 4);
+assert.strictEqual(pbhl.steps[3].optional, true);
+assert.strictEqual(pbhl.steps[4].code, 'skill');
+assert.strictEqual(pbhl.steps[4].character, 4);
+assert.strictEqual(pbhl.steps[4].skill, 1);
+assert.strictEqual(pbhl.steps[4].optional, true);
+assert.strictEqual(pbhl.steps[5].code, 'skill');
+assert.strictEqual(pbhl.steps[5].character, 3);
+assert.strictEqual(pbhl.steps[5].skill, 3);
+assert.strictEqual(pbhl.steps[6].code, 'reload');
+assert.strictEqual(pbhl.steps[7].code, 'skill');
+assert.strictEqual(pbhl.steps[7].character, 1);
+assert.strictEqual(pbhl.steps[7].skill, 3);
+assert.strictEqual(pbhl.steps[8].code, 'reload');
+assert.strictEqual(pbhl.steps[9].code, 'attack');
+assert.strictEqual(pbhl.steps[9].ensureCast, true);
+assert.strictEqual(pbhl.steps[10].code, 'reload');
+assert.strictEqual(pbhl.steps[11].code, 'exit_if_score');
+assert.strictEqual(pbhl.steps[11].targetScore, 1500000);
+assert.strictEqual(pbhl.steps[12].code, 'skill');
+assert.strictEqual(pbhl.steps[12].character, 1);
+assert.strictEqual(pbhl.steps[12].skill, 1);
+assert.strictEqual(pbhl.steps[12].optional, true);
+assert.strictEqual(pbhl.steps[13].code, 'skill');
+assert.strictEqual(pbhl.steps[13].character, 2);
+assert.strictEqual(pbhl.steps[13].skill, 1);
+assert.strictEqual(pbhl.steps[13].optional, true);
+assert.strictEqual(pbhl.steps[14].code, 'attack');
+assert.strictEqual(pbhl.steps[14].optional, true);
+assert.strictEqual(pbhl.steps[15].code, 'reload');
+assert.strictEqual(pbhl.steps[15].optional, true);
+assert.strictEqual(pbhl.steps[16].code, 'confirm_result');
+console.log('  ✅ [PASS] PBHL 17-step Fire Sumaibito + Yatima turbo rotation validated');
 
 console.log('\n--- 5. Testing Domain Builder Function Consistency ---');
 const builtPbhl = buildGoldBarWorkflowTemplate(GOLD_BAR_RAID_CATALOG.pbhl);
 assert.strictEqual(builtPbhl.targetScore, 1500000);
 assert.strictEqual(builtPbhl.steps.length, 13);
 for (let i = 0; i < builtPbhl.steps.length; i++) {
-  assert.strictEqual(builtPbhl.steps[i].code, akasha.steps[i].code);
+  assert.strictEqual(builtPbhl.steps[i].code, go.steps[i].code);
 }
-console.log('  ✅ [PASS] buildGoldBarWorkflowTemplate generates identical 13-step sequence');
+console.log('  ✅ [PASS] buildGoldBarWorkflowTemplate generates identical 13-step sequence matching gb-go');
 
 console.log('\n--- 6. Testing Lossless DSL Round-Trip Serialization ---');
 for (const tmpl of [akasha, pbhl, go, farm]) {

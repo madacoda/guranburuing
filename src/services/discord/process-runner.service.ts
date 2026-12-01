@@ -275,6 +275,24 @@ export const COMMAND_WHITELIST: Record<string, CommandPreset> = {
     defaultArgs: ['acc1', 'raid-agastia'],
     description: 'Agastia (Impossible) / Agastia HL 4M Honors Blue Chest Workflow'
   },
+  'hexa': {
+    key: 'hexa',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'raid-hexachromatic-hierarch'],
+    description: 'Hexachromatic Hierarch (Tengen) Wind Kengo V2 Assist Workflow'
+  },
+  'tengen': {
+    key: 'tengen',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'raid-hexachromatic-hierarch'],
+    description: 'Hexachromatic Hierarch (Tengen) Wind Kengo V2 Assist Workflow'
+  },
+  'raid-hexachromatic-hierarch': {
+    key: 'raid-hexachromatic-hierarch',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'raid-hexachromatic-hierarch'],
+    description: 'Hexachromatic Hierarch (Tengen) Wind Kengo V2 Assist Workflow'
+  },
   'theworld': {
     key: 'theworld',
     script: 'src/cli/run-workflow.ts',

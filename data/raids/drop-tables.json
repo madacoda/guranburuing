@@ -80,11 +80,11 @@
         "dropRate": 0.015
       },
       "hexachromatic": {
-        "chestType": "Blue Chest / Gold Chest",
+        "chestType": "Gold Chest / Host Chest",
         "dropRate": 0.02
       },
       "darkRaptureZero": {
-        "chestType": "Blue Chest / Gold Chest",
+        "chestType": "Gold Chest / Host Chest",
         "dropRate": 0.02
       }
     }

@@ -86,6 +86,10 @@ function serializeStep(step: WorkflowStep, indent = ''): string {
       return `${indent}dismiss_popups`;
     case 'smart_full_auto':
       return `${indent}smart_full_auto`;
+    case 'fatal_chain':
+      return `${indent}fatal_chain`;
+    case 'hexa_wind_combat':
+      return `${indent}hexa_wind_combat`;
     case 'auto_fate_episode':
     case 'skip_fate_episode':
       return `${indent}auto_fate_episode`;

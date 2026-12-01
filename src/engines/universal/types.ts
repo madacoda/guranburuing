@@ -11,6 +11,14 @@ import {
 import { AlertRelay } from '../../alert-relay.js';
 import { DropLogger } from '../drop-logger.js';
 
+export type BattleOutcomeStatus =
+  | 'WIN'
+  | 'LOSE'
+  | 'WIPED_CHEERED'
+  | 'WIPED'
+  | 'PENDING'
+  | 'UNKNOWN';
+
 export interface UniversalWorkflowState {
   stopRequested: boolean;
   totalGoldBarsAccumulated: number;
@@ -31,6 +39,8 @@ export interface UniversalWorkflowState {
   currentBattleHadGoldBar: boolean;
   currentBattleHadEternitySand?: boolean;
   currentBattleHadBlueChest: boolean;
+  currentBattleOutcome?: BattleOutcomeStatus;
+  currentBattleProvenanceCrystals?: number;
   totalCompletedRuns: number;
   dailyCatalogCache: any[] | null;
   totalJoinedAndClearedBattles: number;

@@ -9,6 +9,135 @@ import { goldBarTracker } from '../../services/telemetry/gold-bar-tracker.servic
 import { eternitySandTracker } from '../../services/telemetry/eternity-sand-tracker.service.js';
 import { discordDmRelay } from '../../relay/discord-dm-relay.js';
 
+export interface ResultOutcomeLootItem {
+  itemId?: string;
+  dataKey?: string;
+  imgSrc?: string;
+  text?: string;
+}
+
+export interface ResultOutcomeSnapshot {
+  imgSrcs?: string[];
+  hasDefeatInfo?: boolean;
+  winFlag?: boolean;
+  loseFlag?: boolean;
+  bodyText?: string;
+  items?: ResultOutcomeLootItem[];
+}
+
+export interface ResultOutcomeLootInfo {
+  outcome: 'WIN' | 'LOSE' | 'UNKNOWN';
+  provenanceCrystals: number;
+  lootItemCount: number;
+}
+
+/**
+ * Parses personal honors strictly from GBF stage state objects without leaking
+ * other raid members' honors.
+ */
+export function extractPersonalHonorsFromState(
+  pJsn: any,
+  gStatus: any,
+  cachedId?: string,
+  accountName?: string
+): { found: boolean; score: number; userId: string } {
+  let detectedUserId = cachedId || (pJsn?.user_id ? String(pJsn.user_id) : '');
+
+  if (pJsn?.multi_raid_member_info && Array.isArray(pJsn.multi_raid_member_info)) {
+    const myId = String(cachedId || pJsn.user_id || '');
+    const me = pJsn.multi_raid_member_info.find(
+      (m: any) =>
+        (myId && String(m.user_id) === myId) ||
+        (accountName && (m.nickname === accountName || m.name === accountName)) ||
+        (m.is_host && pJsn.is_host)
+    );
+    if (me) {
+      if (me.user_id) detectedUserId = String(me.user_id);
+      if (me.point !== undefined) {
+        const pt = parseInt(String(me.point).replace(/,/g, ''), 10);
+        if (!isNaN(pt) && pt >= 0) return { found: true, score: pt, userId: detectedUserId };
+      }
+    }
+  }
+
+  for (const rawPt of [pJsn?.user_point, pJsn?.point_info?.user_point, gStatus?.player?.point]) {
+    if (rawPt !== undefined) {
+      const pt = parseInt(String(rawPt).replace(/,/g, ''), 10);
+      if (!isNaN(pt) && pt >= 0) return { found: true, score: pt, userId: detectedUserId };
+    }
+  }
+
+  return { found: false, score: 0, userId: detectedUserId };
+}
+
+function htmlToResultSnapshot(html: string): ResultOutcomeSnapshot {
+  const imgSrcs = Array.from(html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)).map(m => m[1]);
+  const hasDefeatInfo = /class=["'][^"']*prt-defeat-info/i.test(html);
+  const items: ResultOutcomeLootItem[] = [];
+  const itemBlockRe = /<([a-z0-9]+)[^>]*?(?:data-item-id=["']([^"']+)["']|data-key=["']([^"']+)["'])[^>]*>([\s\S]{0,400}?)<\/\1>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = itemBlockRe.exec(html)) !== null) {
+    const full = m[0];
+    const itemId = m[2] || (full.match(/data-item-id=["']([^"']+)["']/i)?.[1] ?? '');
+    const dataKey = m[3] || (full.match(/data-key=["']([^"']+)["']/i)?.[1] ?? '');
+    const imgSrc = full.match(/src=["']([^"']+)["']/i)?.[1] || '';
+    const text = full.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (itemId || dataKey) {
+      items.push({ itemId, dataKey, imgSrc, text });
+    }
+  }
+  const bodyText = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return { imgSrcs, hasDefeatInfo, bodyText, items };
+}
+
+/**
+ * Classifies result screen outcome (WIN / LOSE / UNKNOWN) and counts
+ * loot items + Provenance Crystals (item_id 592 / data-key 10_592).
+ */
+export function parseResultOutcomeAndLoot(
+  input: ResultOutcomeSnapshot | string
+): ResultOutcomeLootInfo {
+  const snap = typeof input === 'string' ? htmlToResultSnapshot(input) : (input || {});
+  const imgs = (snap.imgSrcs || []).join(' ').toLowerCase();
+  const body = snap.bodyText || '';
+  const items = snap.items || [];
+
+  let provenanceCrystals = 0;
+  for (const item of items) {
+    const isCrystal =
+      String(item.dataKey || '') === '10_592' ||
+      String(item.itemId || '') === '592' ||
+      /\/item\/article\/(?:[^"'\s]+\/)?592\./i.test(item.imgSrc || '');
+    if (!isCrystal) continue;
+    const qtyMatch = (item.text || '').match(/(?:×|x)\s*(\d+)/i);
+    const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
+    provenanceCrystals += Number.isFinite(qty) && qty > 0 ? qty : 1;
+  }
+
+  const lootItemCount = items.length;
+  const hasVictoryImg = /deco_victory|result.*victory|victory\.(?:jpg|png)/i.test(imgs);
+  const hasDefeatImg = /deco_deffated|deco_defeat|defeated?\.(?:jpg|png)/i.test(imgs);
+
+  let outcome: 'WIN' | 'LOSE' | 'UNKNOWN' = 'UNKNOWN';
+  if (
+    hasVictoryImg ||
+    snap.winFlag ||
+    lootItemCount > 0 ||
+    /Reward\(s\) Earned|EXP earned|討伐成功/i.test(body)
+  ) {
+    outcome = 'WIN';
+  } else if (
+    hasDefeatImg ||
+    snap.loseFlag ||
+    snap.hasDefeatInfo ||
+    /You were defeated|討伐失敗|failed to defeat/i.test(body)
+  ) {
+    outcome = 'LOSE';
+  }
+
+  return { outcome, provenanceCrystals, lootItemCount };
+}
+
 /**
  * Service orchestrating combat readiness, turn polling, honors synchronization,
  * loot inspection, and result screen confirmation.
@@ -35,13 +164,16 @@ export class CombatResolutionService {
       const result = await this.page.evaluate((cachedId, accountName) => {
         const stage = (window as any).stage;
         const pJsn = stage?.pJsnData;
-        let detectedUserId = cachedId || '';
+        const gStatus = stage?.gGameStatus;
+        const isResultPage = window.location.hash.includes('result');
+        let detectedUserId = cachedId || (pJsn?.user_id ? String(pJsn.user_id) : '');
+        let foundStateScore: number | null = null;
 
         // 1. Authoritative: multi_raid_member_info from stage.pJsnData
         if (pJsn?.multi_raid_member_info && Array.isArray(pJsn.multi_raid_member_info)) {
           const myId = String(cachedId || pJsn.user_id || (window as any).Game?.userId || '');
-          const me = pJsn.multi_raid_member_info.find((m: any) => 
-            (myId && String(m.user_id) === myId) || 
+          const me = pJsn.multi_raid_member_info.find((m: any) =>
+            (myId && String(m.user_id) === myId) ||
             (accountName && (m.nickname === accountName || m.name === accountName)) ||
             (m.is_host && pJsn.is_host)
           );
@@ -49,34 +181,40 @@ export class CombatResolutionService {
             if (me.user_id) detectedUserId = String(me.user_id);
             if (me.point !== undefined) {
               const pt = parseInt(String(me.point).replace(/,/g, ''), 10);
-              if (!isNaN(pt) && pt > 0) return { score: pt, userId: detectedUserId };
+              if (!isNaN(pt) && pt >= 0) foundStateScore = pt;
             }
           }
         }
 
-        if (pJsn?.user_id) detectedUserId = String(pJsn.user_id);
-
-        // 2. Direct server user_point from stage.pJsnData
-        if (pJsn?.user_point !== undefined) {
-          const pt = parseInt(String(pJsn.user_point).replace(/,/g, ''), 10);
-          if (!isNaN(pt) && pt > 0) return { score: pt, userId: detectedUserId };
+        // 2-4. Direct server user_point / point_info / gGameStatus.player.point
+        if (foundStateScore === null) {
+          for (const rawPt of [pJsn?.user_point, pJsn?.point_info?.user_point, gStatus?.player?.point]) {
+            if (rawPt !== undefined) {
+              const pt = parseInt(String(rawPt).replace(/,/g, ''), 10);
+              if (!isNaN(pt) && pt >= 0) {
+                foundStateScore = pt;
+                break;
+              }
+            }
+          }
         }
 
-        // 3. Direct server point_info from stage.pJsnData
-        if (pJsn?.point_info?.user_point !== undefined) {
-          const pt = parseInt(String(pJsn.point_info.user_point).replace(/,/g, ''), 10);
-          if (!isNaN(pt) && pt > 0) return { score: pt, userId: detectedUserId };
+        // In active raid (or whenever server state > 0), return authoritative score immediately
+        // so 0 personal honors NEVER leaks another player's honors from raid/MVP DOM.
+        if (foundStateScore !== null && (!isResultPage || foundStateScore > 0)) {
+          return { score: foundStateScore, userId: detectedUserId };
         }
 
-        // 4. stage.gGameStatus.player.point
-        if (stage?.gGameStatus?.player?.point !== undefined) {
-          const pt = parseInt(String(stage.gGameStatus.player.point).replace(/,/g, ''), 10);
-          if (!isNaN(pt) && pt > 0) return { score: pt, userId: detectedUserId };
-        }
+        const isOtherPlayerEl = (el: Element): boolean =>
+          Boolean((el as any).closest?.('.prt-reward-user, .prt-reward-list, .lis-user:not(.user-me)'));
 
-        // 5. In raid & result DOM elements
-        const pointEls = Array.from(document.querySelectorAll('.txt-user-point, .prt-user-point, .txt-point, .prt-point, .prt-point-info .txt-point, .lis-user.user-me .txt-point'));
+        // 5. Personal honor DOM fallback (explicitly excluding other players' Player Info rows)
+        const pointSelector = isResultPage
+          ? '.prt-result-cnt, .prt-result-cnt *, .txt-user-point, .prt-user-point, .prt-point-info .txt-point, .lis-user.user-me .txt-point'
+          : '.prt-point-info .txt-point, .lis-user.user-me .txt-point';
+        const pointEls = Array.from(document.querySelectorAll(pointSelector));
         for (const el of pointEls) {
+          if (isOtherPlayerEl(el)) continue;
           const text = (el as HTMLElement).innerText || '';
           const match = text.match(/(?:honors|貢献度|point)?\s*[:：]?\s*([0-9,]+)\s*(?:pt)?/i);
           if (match && match[1]) {
@@ -85,22 +223,7 @@ export class CombatResolutionService {
           }
         }
 
-        // 6. Look for raid info displaying honors / points (e.g. "... pt")
-        const isResultPage = window.location.hash.includes('result');
-        const selector = isResultPage
-          ? '.prt-raid-info *, .cnt-raid-info *, .prt-result-cnt *'
-          : '.prt-raid-info *, .cnt-raid-info *, .cnt-raid *';
-        const ptElements = Array.from(document.querySelectorAll(selector));
-        for (const el of ptElements) {
-          if ((el as HTMLElement).offsetParent === null) continue;
-          const text = (el as HTMLElement).innerText?.trim() || '';
-          if (text.includes('pt') && text.length < 25) {
-            const num = parseInt(text.replace(/[^0-9]/g, ''), 10);
-            if (!isNaN(num) && num > 0) return { score: num, userId: detectedUserId };
-          }
-        }
-
-        return { score: 0, userId: detectedUserId };
+        return { score: foundStateScore ?? 0, userId: detectedUserId };
       }, this.ctx.state.myUserId, this.ctx.state.playerName || '').catch(() => ({ score: 0, userId: '' }));
 
       if (result.userId && !this.ctx.state.myUserId) {
@@ -950,7 +1073,7 @@ export class CombatResolutionService {
     try {
       return await this.page.evaluate(() => {
         const pop = document.querySelector(
-          '.pop-processing, .prt-popup-processing, .pop-usual:not(.pop-pro-quest-list):not(.pop-bulk-pro-confirm):not(.pop-pro-quest-skip):not(.pop-treasure-raid):not(.pop-start-assist):not(.pop-stamina)'
+          '.pop-processing, .prt-popup-processing, .pop-usual:not(.pop-pro-quest-list):not(.pop-bulk-pro-confirm):not(.pop-pro-quest-skip):not(.pop-treasure-raid):not(.pop-start-assist):not(.pop-stamina):not(.pop-cheer):not(.pop-confirm-fatal-chain)'
         ) as HTMLElement;
         if (pop && pop.offsetParent !== null) {
           const ok = pop.querySelector('.btn-usual-ok, .btn-usual-close') as HTMLElement;
@@ -989,7 +1112,7 @@ export class CombatResolutionService {
         }
 
         const popBtns = Array.from(document.querySelectorAll(
-          '.pop-usual .btn-close, .pop-usual .btn-usual-cancel, .pop-usual:not(.pop-summon-detail):not(.pop-select-member):not(.pop-pro-quest-list):not(.pop-bulk-pro-confirm):not(.pop-pro-quest-skip):not(.pop-treasure-raid):not(.pop-start-assist):not(.pop-stamina) .btn-usual-ok, .prt-popup-header .btn-close, .btn-usual-close'
+          '.pop-usual:not(.pop-cheer):not(.pop-confirm-fatal-chain) .btn-close, .pop-usual:not(.pop-cheer):not(.pop-confirm-fatal-chain) .btn-usual-cancel, .pop-usual:not(.pop-summon-detail):not(.pop-select-member):not(.pop-pro-quest-list):not(.pop-bulk-pro-confirm):not(.pop-pro-quest-skip):not(.pop-treasure-raid):not(.pop-start-assist):not(.pop-stamina):not(.pop-cheer):not(.pop-confirm-fatal-chain) .btn-usual-ok, .prt-popup-header .btn-close, .btn-usual-close'
         )) as HTMLElement[];
         for (const btn of popBtns) {
           if (btn.offsetParent !== null && window.getComputedStyle(btn).display !== 'none') {
@@ -1014,12 +1137,184 @@ export class CombatResolutionService {
     }
   }
 
+  /**
+   * Detects party wipe in multi-raids (#raid_multi / #raid_semi) and clicks Cheer (応援)
+   * to grant +100 honors so victory loot is still awarded even on 0-damage late-join wipes.
+   * Must run BEFORE location.reload() since reload can suppress auto-opening `.pop-cheer`.
+   */
+  public async tryCheerIfWiped(): Promise<boolean> {
+    if (this.isSoloQuest()) return false;
+
+    const hash = await this.page.evaluate(() => window.location.hash || '').catch(() => '');
+    if (!/^#raid_(?:multi|semi)\/\d+/.test(hash)) return false;
+
+    const readCheerState = async () =>
+      await this.page
+        .evaluate(() => {
+          const isVisible = (sel: string): boolean => {
+            const el = document.querySelector(sel) as HTMLElement | null;
+            return Boolean(el && el.offsetParent !== null && window.getComputedStyle(el).display !== 'none');
+          };
+          const stage = (window as any).stage;
+          const gStatus = stage?.gGameStatus;
+          const pJsn = stage?.pJsnData;
+          if (gStatus?.cheer_compleate || gStatus?.win) {
+            return { shouldCheer: false, alreadyCheered: Boolean(gStatus?.cheer_compleate), hasModalBtn: false, hasTipsBtn: false };
+          }
+          const hasModalBtn = isVisible('.pop-cheer .btn-cheer');
+          const hasTipsBtn = isVisible('.prt-tips[cheer="1"]');
+          const hasRevival = isVisible('.pop-revival') || isVisible('.btn-revival');
+          const shouldCheer = Boolean(pJsn?.cheer_status || gStatus?.player?.all_dead || hasModalBtn || hasTipsBtn || hasRevival);
+          return { shouldCheer, alreadyCheered: false, hasModalBtn, hasTipsBtn };
+        })
+        .catch(() => ({ shouldCheer: false, alreadyCheered: false, hasModalBtn: false, hasTipsBtn: false }));
+
+    let cheerState = await readCheerState();
+    if (!cheerState.shouldCheer) return false;
+
+    if (!cheerState.hasModalBtn) {
+      if (cheerState.hasTipsBtn) {
+        await this.page
+          .evaluate(() => {
+            const tips = document.querySelector('.prt-tips[cheer="1"]') as HTMLElement | null;
+            if (tips && tips.offsetParent !== null) {
+              const $ = (window as any).$ || (window as any).Zepto;
+              if ($) $(tips).trigger('tap');
+              tips.click();
+            }
+          })
+          .catch(() => null);
+      }
+      const waitDeadline = Date.now() + 2000;
+      while (Date.now() < waitDeadline) {
+        await new Promise(r => setTimeout(r, 150));
+        cheerState = await readCheerState();
+        if (cheerState.hasModalBtn || cheerState.alreadyCheered || !cheerState.shouldCheer) break;
+      }
+    }
+
+    if (cheerState.alreadyCheered) {
+      this.ctx.state.currentScore = Math.max(this.ctx.state.currentScore, 100);
+      this.ctx.state.currentBattleOutcome = 'WIPED_CHEERED';
+      return true;
+    }
+    if (!cheerState.hasModalBtn) return false;
+
+    const netPromise =
+      typeof (this.page as any).on === 'function'
+        ? this.waitForNetworkResponse('/cheer', 4000).catch(() => false)
+        : Promise.resolve(false);
+
+    const tappedCheer = await this.page
+      .evaluate(() => {
+        const btn = document.querySelector('.pop-cheer .btn-cheer') as HTMLElement | null;
+        if (!btn || btn.offsetParent === null) return false;
+        const $ = (window as any).$ || (window as any).Zepto;
+        if ($) $(btn).trigger('tap');
+        btn.click();
+        return true;
+      })
+      .catch(() => false);
+
+    if (!tappedCheer) return false;
+
+    await netPromise;
+    await new Promise(r => setTimeout(r, 250));
+
+    // Dismiss Cheer Complete confirmation popup
+    await this.page
+      .evaluate(() => {
+        const okBtn = document.querySelector('.pop-cheer .btn-usual-ok, .pop-usual .btn-usual-ok') as HTMLElement | null;
+        if (okBtn && okBtn.offsetParent !== null) {
+          const $ = (window as any).$ || (window as any).Zepto;
+          if ($) $(okBtn).trigger('tap');
+          okBtn.click();
+        }
+      })
+      .catch(() => null);
+
+    this.ctx.state.currentScore = Math.max(this.ctx.state.currentScore, 100);
+    this.ctx.state.currentBattleOutcome = 'WIPED_CHEERED';
+    if (!isQuietTelemetryContext(this.ctx)) {
+      console.log('[Combat] 📣 Party wiped — clicked Cheer (応援) (+100 honors) to secure raid victory loot!');
+    }
+    return true;
+  }
+
+  /**
+   * Inspects the settled result DOM for authoritative WIN/LOSE outcome, loot item count,
+   * and Provenance Crystal count (item_id 592).
+   */
+  public async inspectResultOutcomeAndLoot(): Promise<ResultOutcomeLootInfo> {
+    try {
+      const snapshot = await this.page.evaluate(() => {
+        const isOutsideRewardList = (el: Element): boolean =>
+          Boolean((el as any).closest?.('#submenu, .cnt-treasure-footer, .prt-treasure-wrapper, .prt-reward-user'));
+        const isVisible = (el: Element): boolean => {
+          const htmlEl = el as HTMLElement;
+          return htmlEl.offsetParent !== null && window.getComputedStyle(htmlEl).display !== 'none';
+        };
+
+        const imgSrcs = Array.from(
+          document.querySelectorAll('.cnt-result img, .pop-raid-result img, .prt-result-image img, .prt-reward-item img')
+        )
+          .filter(el => !isOutsideRewardList(el) && isVisible(el))
+          .map(el => el.getAttribute('src') || '')
+          .filter(Boolean);
+
+        const slotSet = new Set<Element>();
+        const candidates = Array.from(
+          document.querySelectorAll('.prt-item-list .lis-treasure, .prt-item-list [data-item-id], .prt-item-list [data-key], .prt-reward-item [data-item-id]')
+        );
+        for (const el of candidates) {
+          if (isOutsideRewardList(el) || !isVisible(el)) continue;
+          const slot = (el as any).closest?.('.lis-treasure') || el;
+          slotSet.add(slot);
+        }
+
+        const items = Array.from(slotSet).map(slot => {
+          const innerIdEl = slot.getAttribute('data-item-id')
+            ? slot
+            : slot.querySelector('[data-item-id]');
+          const innerKeyEl = slot.getAttribute('data-key')
+            ? slot
+            : slot.querySelector('[data-key]');
+          const imgEl = slot.querySelector('img');
+          return {
+            itemId: innerIdEl?.getAttribute('data-item-id') || '',
+            dataKey: innerKeyEl?.getAttribute('data-key') || '',
+            imgSrc: imgEl?.getAttribute('src') || slot.getAttribute('src') || '',
+            text: ((slot as HTMLElement).innerText || slot.textContent || '').replace(/\s+/g, ' ').trim()
+          };
+        });
+
+        const stage = (window as any).stage;
+        return {
+          imgSrcs,
+          hasDefeatInfo: Boolean(document.querySelector('.prt-defeat-info, .pop-revival')),
+          winFlag: Boolean(stage?.gGameStatus?.win || stage?.pJsnData?.is_clear),
+          loseFlag: Boolean(stage?.gGameStatus?.lose || stage?.pJsnData?.is_defeat),
+          bodyText: ((document.body as any)?.innerText || '').slice(0, 4000),
+          items
+        } satisfies ResultOutcomeSnapshot;
+      });
+      return parseResultOutcomeAndLoot(snapshot);
+    } catch {
+      return { outcome: 'UNKNOWN', provenanceCrystals: 0, lootItemCount: 0 };
+    }
+  }
+
   public async handleConfirmResult(): Promise<boolean> {
     await this.checkAndDismissProcessingTurnPopup();
     await this.syncCurrentHonors();
 
     const initialHash = await this.page.evaluate(() => window.location.hash).catch(() => '');
     const isLingerCombat = /^#(raid(_multi|_semi)?|battle)\/\d+/.test(initialHash) || initialHash.includes('replicard/battle');
+
+    let cheeredNow = false;
+    if (isLingerCombat && !this.isSoloQuest()) {
+      cheeredNow = await this.tryCheerIfWiped();
+    }
     if (this.isSoloQuest() && isLingerCombat) {
       // Allow victory status to mount if page just reloaded
       await this.page.waitForFunction(() => {
@@ -1062,7 +1357,15 @@ export class CombatResolutionService {
       }
     }
 
-    if (isLingerCombat && await this.isBattleEnded()) {
+    const targetUrl = this.ctx.template.questUrl || '';
+    const isAssistRaid = Boolean(
+      targetUrl.includes('assist') ||
+      (this.ctx.template.raidSlots && this.ctx.template.raidSlots.length > 0)
+    );
+    const isTurbo = this.ctx.template.speedProfile === 'turbo';
+    const battleEndedNow = !cheeredNow && isLingerCombat ? await this.isBattleEnded() : false;
+
+    if (battleEndedNow) {
       if (!isQuietTelemetryContext(this.ctx)) {
         console.log('[Workflow] Battle ended but still on combat hash. Reloading to transition to result screen...');
       }
@@ -1074,16 +1377,18 @@ export class CombatResolutionService {
       await this.checkAndDismissProcessingTurnPopup();
     }
 
-    const tStart = Date.now();
-    while (Date.now() - tStart < 3500) {
-      const h = await this.page.evaluate(() => window.location.hash).catch(() => '');
-      const hasResultElement = await this.page.evaluate(() => {
-        return !!document.querySelector('.btn-usual-ok, .btn-settle, .btn-usual-close, .pop-raid-result, .prt-result-head');
-      }).catch(() => false);
-      if (hasResultElement || !(/^#(raid(_multi|_semi)?|battle)\/\d+/.test(h) || h.includes('replicard/battle'))) {
-        break;
+    if (!cheeredNow && (!isAssistRaid || battleEndedNow || !isLingerCombat)) {
+      const tStart = Date.now();
+      while (Date.now() - tStart < 3500) {
+        const h = await this.page.evaluate(() => window.location.hash).catch(() => '');
+        const hasResultElement = await this.page.evaluate(() => {
+          return !!document.querySelector('.btn-usual-ok, .btn-settle, .btn-usual-close, .pop-raid-result, .prt-result-head');
+        }).catch(() => false);
+        if (hasResultElement || !(/^#(raid(_multi|_semi)?|battle)\/\d+/.test(h) || h.includes('replicard/battle'))) {
+          break;
+        }
+        await new Promise(r => setTimeout(r, 150));
       }
-      await new Promise(r => setTimeout(r, 150));
     }
 
     const domCheck = await this.inspectDomForGoldBar();
@@ -1113,6 +1418,18 @@ export class CombatResolutionService {
       }
     }
 
+    if (!cheeredNow) {
+      const preDismissHash = await this.page.evaluate(() => window.location.hash || '').catch(() => '');
+      const onResultScreen = preDismissHash.includes('result') || Boolean(await this.page.evaluate(() => document.querySelector('.pop-raid-result, .prt-result-head, .prt-defeat-info')).catch(() => false));
+      if (onResultScreen) {
+        const outcomeInfo = await this.inspectResultOutcomeAndLoot();
+        if (outcomeInfo.outcome !== 'UNKNOWN') {
+          this.ctx.state.currentBattleOutcome = outcomeInfo.outcome;
+        }
+        this.ctx.state.currentBattleProvenanceCrystals = outcomeInfo.provenanceCrystals;
+      }
+    }
+
     await this.page.evaluate(() => {
       const okBtns = Array.from(document.querySelectorAll('.btn-usual-ok, .btn-settle, .btn-usual-close, .pop-raid-result .btn-usual-ok, .btn-result-close, .btn-control.location-href, .prt-popup-body .btn-usual-ok')) as HTMLElement[];
       for (const btn of okBtns) {
@@ -1126,19 +1443,20 @@ export class CombatResolutionService {
 
     await this.syncCurrentHonors();
 
-    const targetUrl = this.ctx.template.questUrl || '';
-    const isAssistRaid = targetUrl.includes('assist') || (this.ctx.template.raidSlots && this.ctx.template.raidSlots.length > 0);
     const isReplicard = this.isReplicardWorkflow();
     const curHash = await this.page.evaluate(() => window.location.hash).catch(() => '');
     const isStillCombatHash = /^#(raid(_multi|_semi)?|battle)\/\d+/.test(curHash) || curHash.includes('replicard/battle');
 
     if (isAssistRaid) {
       if (isStillCombatHash) {
+        if (!this.ctx.state.currentBattleOutcome || this.ctx.state.currentBattleOutcome === 'UNKNOWN') {
+          this.ctx.state.currentBattleOutcome = cheeredNow ? 'WIPED_CHEERED' : 'PENDING';
+        }
         if (!isQuietTelemetryContext(this.ctx)) {
           console.log('[Workflow] Multi-raid rotation burst completed. Returning to #quest/assist for next raid...');
         }
         await this.page.evaluate(() => { window.location.hash = '#quest/assist'; }).catch(() => null);
-        await logNormalDelay(800, 0.15);
+        await logNormalDelay(isTurbo ? 250 : 800, 0.15);
       }
     } else if (isReplicard) {
       const stageHash = this.getReplicardStageHash();

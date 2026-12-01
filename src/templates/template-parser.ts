@@ -206,6 +206,15 @@ const CANONICAL_ALIASES: Readonly<Record<string, string>> = {
   'dark-nm150': 'gw-nm150-dark',
   'gw-nm150': 'gw-nm150-dark',
   'nm150': 'gw-nm150-dark',
+  'hexa': 'raid-hexachromatic-hierarch',
+  'hexa-hl': 'raid-hexachromatic-hierarch',
+  'tengen': 'raid-hexachromatic-hierarch',
+  'hexachromatic': 'raid-hexachromatic-hierarch',
+  'hexachromatic-hierarch': 'raid-hexachromatic-hierarch',
+  'raid-hexa': 'raid-hexachromatic-hierarch',
+  'raid-tengen': 'raid-hexachromatic-hierarch',
+  'leech-hexa': 'raid-hexachromatic-hierarch',
+  'farm-hexa': 'raid-hexachromatic-hierarch'
 };
 
 const RX_TEMPLATE_EXT = /\.(json|txt|dsl|yaml|yml)$/i;

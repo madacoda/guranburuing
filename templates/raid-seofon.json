@@ -6,6 +6,8 @@
   "targetEnemy": "Seofon",
   "targetRaidQuestId": "305411",
   "element": "Fire",
+  "deckPriority": 153,
+  "strictDeck": true,
   "raidSlot": 1,
   "targetScore": 4000000,
   "supporterPriority": [
