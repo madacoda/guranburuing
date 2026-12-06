@@ -146,7 +146,66 @@ export const EVENT_BIOGRAPHY045_DEFINITION: ScenarioEventDefinition = {
   }
 };
 
-export const ACTIVE_EVENT = EVENT_177_DEFINITION;
+/**
+ * Standard Granblue Fantasy Scenario Event (treasureraid) Registry.
+ * Event 179: "A Farewell to Idolatry"
+ */
+export const EVENT_179_DEFINITION: ScenarioEventDefinition = {
+  id: '179',
+  rawId: 'treasureraid179',
+  title: 'A Farewell to Idolatry',
+  element: 'dark',
+  hostItemId: '10684',
+  hostItemName: 'Demonblighted Fang',
+  raids: {
+    vh: {
+      difficulty: 'vh',
+      name: 'Demonbound Fang (Very Hard)',
+      questId: '980521',
+      questType: 1,
+      costAp: 20,
+      bossName: 'Demonbound Fang',
+      bossHp: 4200000,
+      supporterPriorities: ['Hades', 'Bahamut', 'Celeste Omega', 'Sariel', 'Kaguya']
+    },
+    ex: {
+      difficulty: 'ex',
+      name: 'Warped Hero of the Masses (Extreme)',
+      questId: '980531',
+      questType: 1,
+      costAp: 30,
+      consumedItemId: '10684',
+      consumedItemCount: 3,
+      bossName: 'Warped Hero of the Masses',
+      bossHp: 12000000,
+      supporterPriorities: ['Hades', 'Bahamut', 'Celeste Omega', 'Sariel', 'Kaguya']
+    },
+    hl: {
+      difficulty: 'hl',
+      name: 'Undying Icon of Heroism (Impossible)',
+      questId: '980541',
+      questType: 1,
+      costAp: 50,
+      consumedItemId: '10684',
+      consumedItemCount: 5,
+      bossName: 'Undying Icon of Heroism (Impossible)',
+      bossHp: 45000000,
+      supporterPriorities: ['Hades', 'Bahamut', 'Celeste Omega', 'Sariel']
+    },
+    hell: {
+      difficulty: 'hell',
+      name: 'Demonbound Direfang (Nightmare)',
+      questId: '980511',
+      questType: 3,
+      costAp: 0,
+      bossName: 'Demonbound Direfang',
+      bossHp: 15000000,
+      supporterPriorities: ['Hades', 'Bahamut', 'Celeste Omega', 'Sariel']
+    }
+  }
+};
+
+export const ACTIVE_EVENT = EVENT_179_DEFINITION;
 
 /**
  * Builds the exact in-game supporter URL for any scenario event raid difficulty.

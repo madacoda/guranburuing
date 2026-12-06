@@ -1,0 +1,48 @@
+{
+  "name": "A Farewell to Idolatry - Extreme (Warped Hero of the Masses)",
+  "description": "0-button A Farewell to Idolatry Extreme (Warped Hero of the Masses, 30 AP + 3x Demonblighted Fang) Dark solo raid farm: Tap Ready -> Attack -> Reload F5 -> Confirm Result & Rerun",
+  "mode": "combat",
+  "questUrl": "https://game.granbluefantasy.jp/#quest/supporter/980531/1/0/10684",
+  "questId": "980531",
+  "targetEnemy": "Warped Hero of the Masses",
+  "element": "Dark",
+  "isSolo": true,
+  "supporterPriority": [
+    "Hades",
+    "Bahamut",
+    "Celeste Omega"
+  ],
+  "humanMotor": true,
+  "stopOnCaptcha": true,
+  "autoElixir": true,
+  "defaultRuns": 1000,
+  "speedProfile": "fast",
+  "steps": [
+    {
+      "id": "step_1",
+      "name": "Tap Ready Screen (Enable/Disable Auto Attack)",
+      "code": "tap_ready",
+      "action": "tap_ready",
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "id": "step_2",
+      "name": "Confirm Attack (or Click Attack Button Manually After Full Load)",
+      "code": "attack",
+      "action": "attack",
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "id": "step_3",
+      "name": "Instant Reload F5",
+      "code": "reload",
+      "action": "reload"
+    },
+    {
+      "id": "step_4",
+      "name": "Confirm Battle Result & Rerun",
+      "code": "confirm_result",
+      "action": "confirm_result"
+    }
+  ]
+}

@@ -353,6 +353,42 @@ export const COMMAND_WHITELIST: Record<string, CommandPreset> = {
     defaultArgs: ['acc1', 'dread-barrage-5star-fa'],
     description: 'Dread Barrage 5-Star Full Auto (Lvl 100)'
   },
+  'idolatry-vh': {
+    key: 'idolatry-vh',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'farewell-to-idolatry-vh'],
+    description: 'A Farewell to Idolatry - Very Hard (Demonbound Fang, Dark solo raid)'
+  },
+  'idolatry-ex': {
+    key: 'idolatry-ex',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'farewell-to-idolatry-ex'],
+    description: 'A Farewell to Idolatry - Extreme (Warped Hero of the Masses, Dark solo raid)'
+  },
+  'idolatry-im': {
+    key: 'idolatry-im',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'farewell-to-idolatry-im'],
+    description: 'A Farewell to Idolatry - Impossible (Undying Icon of Heroism, Dark solo raid)'
+  },
+  'event-vh': {
+    key: 'event-vh',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'farewell-to-idolatry-vh'],
+    description: 'A Farewell to Idolatry - Very Hard (Demonbound Fang, Dark solo raid)'
+  },
+  'event-ex': {
+    key: 'event-ex',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'farewell-to-idolatry-ex'],
+    description: 'A Farewell to Idolatry - Extreme (Warped Hero of the Masses, Dark solo raid)'
+  },
+  'event-im': {
+    key: 'event-im',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'farewell-to-idolatry-im'],
+    description: 'A Farewell to Idolatry - Impossible (Undying Icon of Heroism, Dark solo raid)'
+  },
   'workflow': {
     key: 'workflow',
     script: 'src/cli/run-workflow.ts',
@@ -412,6 +448,16 @@ export const COMMAND_WHITELIST: Record<string, CommandPreset> = {
     key: 'inventory',
     script: 'src/cli/run-inventory-audit.ts',
     description: 'In-Game Inventory & Supply Audit (#item Gold Bars, Pots, Berries, Moons)'
+  },
+  'gw:token': {
+    key: 'gw:token',
+    script: 'src/cli/clear-unf-token.ts',
+    description: 'Guild Wars (Unite & Fight) Token Drawbox Clearer (#event/teamraid085/gacha/index)'
+  },
+  'gw:gacha': {
+    key: 'gw:gacha',
+    script: 'src/cli/clear-unf-token.ts',
+    description: 'Guild Wars (Unite & Fight) Token Drawbox Clearer (#event/teamraid085/gacha/index)'
   }
 };
 

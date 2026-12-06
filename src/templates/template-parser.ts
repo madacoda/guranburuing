@@ -214,7 +214,24 @@ const CANONICAL_ALIASES: Readonly<Record<string, string>> = {
   'raid-hexa': 'raid-hexachromatic-hierarch',
   'raid-tengen': 'raid-hexachromatic-hierarch',
   'leech-hexa': 'raid-hexachromatic-hierarch',
-  'farm-hexa': 'raid-hexachromatic-hierarch'
+  'farm-hexa': 'raid-hexachromatic-hierarch',
+  'idolatry-vh': 'farewell-to-idolatry-vh',
+  'afti-vh': 'farewell-to-idolatry-vh',
+  'treasureraid179-vh': 'farewell-to-idolatry-vh',
+  'event-vh': 'farewell-to-idolatry-vh',
+  'idolatry-ex': 'farewell-to-idolatry-ex',
+  'afti-ex': 'farewell-to-idolatry-ex',
+  'treasureraid179-ex': 'farewell-to-idolatry-ex',
+  'event-ex': 'farewell-to-idolatry-ex',
+  'idolatry-im': 'farewell-to-idolatry-im',
+  'idolatry-hl': 'farewell-to-idolatry-im',
+  'afti-im': 'farewell-to-idolatry-im',
+  'afti-hl': 'farewell-to-idolatry-im',
+  'farewell-to-idolatry-hl': 'farewell-to-idolatry-im',
+  'treasureraid179-im': 'farewell-to-idolatry-im',
+  'treasureraid179-hl': 'farewell-to-idolatry-im',
+  'event-im': 'farewell-to-idolatry-im',
+  'event-hl': 'farewell-to-idolatry-im'
 };
 
 const RX_TEMPLATE_EXT = /\.(json|txt|dsl|yaml|yml)$/i;

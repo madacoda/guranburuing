@@ -2,7 +2,7 @@ import { CdpConnectionManager } from '../cdp-connection.js';
 import { AccountRegistry } from '../auth/account-registry.js';
 import { AccountAuthManager } from '../auth/account-auth.manager.js';
 import { SentinelWatchdog } from '../sentinel-watchdog.js';
-import { EVENT_177_DEFINITION, buildEventRaidUrl, EventRaidDifficulty } from '../events/event.constants.js';
+import { ACTIVE_EVENT, buildEventRaidUrl, EventRaidDifficulty } from '../events/event.constants.js';
 
 interface CliOptions {
   accountId: string;
@@ -31,15 +31,16 @@ function parseArgs(): CliOptions {
     } else if (arg === '--runs' || arg === '-n') {
       if (rawArgs[i + 1]) targetRuns = parseInt(rawArgs[i + 1], 10);
     } else if (arg === '--diff' || arg === '-d') {
-      if (rawArgs[i + 1] && ['vh', 'ex', 'hl', 'hell'].includes(rawArgs[i + 1])) {
-        difficulty = rawArgs[i + 1] as EventRaidDifficulty;
+      if (rawArgs[i + 1] && ['vh', 'ex', 'hl', 'im', 'hell'].includes(rawArgs[i + 1].toLowerCase())) {
+        const val = rawArgs[i + 1].toLowerCase();
+        difficulty = (val === 'im' ? 'hl' : val) as EventRaidDifficulty;
       }
     } else if (arg.startsWith('acc')) {
       accountId = arg;
-    } else if (['vh', 'ex', 'hl', 'hell', 'veryhard', 'extreme', 'impossible'].includes(arg)) {
+    } else if (['vh', 'ex', 'hl', 'im', 'hell', 'veryhard', 'extreme', 'impossible'].includes(arg)) {
       if (arg === 'veryhard') difficulty = 'vh';
       else if (arg === 'extreme') difficulty = 'ex';
-      else if (arg === 'impossible') difficulty = 'hl';
+      else if (arg === 'impossible' || arg === 'im') difficulty = 'hl';
       else difficulty = arg as EventRaidDifficulty;
     } else if (/^\d+$/.test(arg)) {
       targetRuns = parseInt(arg, 10);
@@ -67,7 +68,7 @@ async function checkHostMeatCount(page: any, hostItemId: string): Promise<number
 
 async function main() {
   const { accountId, targetRuns, difficulty, isWindowed, autoElixir, autoHell, autoMeat } = parseArgs();
-  const eventDef = EVENT_177_DEFINITION;
+  const eventDef = ACTIVE_EVENT;
   const raidDef = eventDef.raids[difficulty] || eventDef.raids.ex;
   const questUrl = buildEventRaidUrl(difficulty, eventDef);
   const routerPath = questUrl.split('#')[1] || '';

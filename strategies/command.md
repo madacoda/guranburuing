@@ -173,11 +173,25 @@ All Tab 1 workflows auto-configure Finder Slot 1 (`autoSetRaid: true`, 0ms pre-c
 | :--- | :--- | :--- |
 | **Shiny Slime** | `slime` / `shiny-slime` / `farm:slime` | Quest `400151`: Wave 1 `quick_call` $\rightarrow$ `.btn-treasure-footer-back` $\rightarrow$ Wave 2 `c4s3` $\rightarrow$ `reload` (~8.9s/run) |
 | **Dread Barrage** | `db:1star`..`db:5star` (`db1`..`db5`) \| `db:unparalleled` \| `db:valiant` \| `db:missions` \| `db:rewards` \| `db:gacha` \| `db:status` \| `db:all` | 1★–5★ OTK/FA, daily hosts, missions, auto token drawbox |
-| **Story Events** | `event` (`:all` \| `:sweep` \| `:maniac` \| `:nightmare` / `hell` \| `:challenge` \| `:missions` \| `:gacha` \| `:solo` \| `:raid` / `:raid:vh` / `:raid:hl`) | Cutscene skip, first-clear crystals, HELL skip, raid burst, token boxes |
+| **Story Events** | `event` (`:all` \| `:sweep` \| `:maniac` \| `:nightmare` / `hell` \| `:challenge` \| `:missions` \| `:gacha` \| `:solo` \| `:raid` / `:raid:vh` / `:raid:hl` / `:raid:im`) | Cutscene skip, first-clear crystals, HELL skip, raid burst, token boxes |
 | **Exo Crucible** | `exo-diablo-125` | Exo Diablo Lv125 farm |
 | **Event of the Ten** | `event-of-the-ten` / `event:ten` / `ten` | Quest `981021/3` (Hades): `c4s1` $\rightarrow$ `c4s3` on `c1` $\rightarrow$ `quick_call` $\rightarrow$ `reload` $\rightarrow$ `c2s1` $\rightarrow$ `c3s1` $\rightarrow$ 2T `attack`+`reload` |
 | **ROTB** | `rotb` \| `rotb:baihu` \| `rotb:earth` \| `rotb:earth:loop` | Menu, 30x Baihu, 9x Baihu $\rightarrow$ 1x Titan Agon loop |
 | **Fate Episodes** | `fate` \| `fate:5` \| `fate:10` \| `fate:20` \| `fate:all` \| `fate:cli` | Auto-skips dialogue & clears battles (`#quest/fate`) |
+
+### Scenario Event Solo Raids — A Farewell to Idolatry (`treasureraid179`, Default: 1000 Runs)
+
+```bash
+bun run event-vh 300               # Farm Very Hard 300 runs (acc1, headless)
+bun run event-ex 500               # Farm Extreme 500 runs (acc1, headless)
+bun run event-im 200 --windowed    # Farm Impossible 200 runs (acc1, visible browser)
+```
+
+| Difficulty | Command (`bun run ...`) | Quest URL / Rotation (`isSolo: true`, Dark Hades) |
+| :--- | :--- | :--- |
+| **Very Hard (VH)** | `event-vh` / `event:vh` / `idolatry-vh` / `farewell-to-idolatry-vh` (`:acc1` \| `:acc2` \| `:windowed`) | `980521/1` (Demonbound Fang, 20 AP, 0 host item): `tap_ready` $\rightarrow$ `attack` $\rightarrow$ `reload` $\rightarrow$ `confirm_result` |
+| **Extreme (EX)** | `event-ex` / `event:ex` / `idolatry-ex` / `farewell-to-idolatry-ex` (`:acc1` \| `:acc2` \| `:windowed`) | `980531/1/0/10684` (Warped Hero of the Masses, 30 AP + 3x Demonblighted Fang): `tap_ready` $\rightarrow$ `attack` $\rightarrow$ `reload` $\rightarrow$ `confirm_result` |
+| **Impossible (IM)** | `event-im` / `event:im` / `idolatry-im` / `farewell-to-idolatry-im` (`:acc1` \| `:acc2` \| `:windowed`) | `980541/1/0/10684` (Undying Icon of Heroism, 50 AP + 5x Demonblighted Fang): `tap_ready` $\rightarrow$ `attack` $\rightarrow$ `reload` $\rightarrow$ `smart_full_auto` (skips if killed T1) $\rightarrow$ `confirm_result` |
 
 ---
 
@@ -185,10 +199,10 @@ All Tab 1 workflows auto-configure Finder Slot 1 (`autoSetRaid: true`, 0ms pre-c
 
 | Command | Effect |
 | :--- | :--- |
-| `bun run workflow` / `run-workflow` | Interactive arrow-key template picker (92 templates) |
+| `bun run workflow` / `run-workflow` | Interactive arrow-key template picker (98 templates) |
 | `bun run acc1 <template> [runs]` / `acc2 <template> [runs]` | Run any `templates/<name>.json` on `acc1` or `acc2` |
 | `bun run templates:sync` | Sync `templates/*.json` $\rightarrow$ `package.json` scripts |
-| `bun run workflow:validate` | Validate all 92 templates + DSL parser |
+| `bun run workflow:validate` | Validate all 98 templates + DSL parser |
 
 **Raid Filter Knobs (`templates/*.json`)**:
 `autoSetRaid: true`, `raidSlot: 1`, `evaluatorStrategy: "honor" | "leech" | "otk_burst" | "farm"`, `minHpPct`, `maxHpPct`, ` exitIfHpPct`, `minPlayers`, `maxPlayers`, `targetScore`.

@@ -1,0 +1,57 @@
+{
+  "name": "A Farewell to Idolatry - Impossible (Undying Icon of Heroism)",
+  "description": "A Farewell to Idolatry Impossible (Undying Icon of Heroism, 50 AP + 5x Demonblighted Fang, Rank 101+) Dark solo raid farm: Tap Ready -> Attack -> Reload F5 -> Smart Full Auto fallback (skips if killed T1) -> Confirm Result & Rerun",
+  "mode": "combat",
+  "questUrl": "https://game.granbluefantasy.jp/#quest/supporter/980541/1/0/10684",
+  "questId": "980541",
+  "targetEnemy": "Undying Icon of Heroism (Impossible)",
+  "element": "Dark",
+  "isSolo": true,
+  "supporterPriority": [
+    "Hades",
+    "Bahamut",
+    "Celeste Omega"
+  ],
+  "humanMotor": true,
+  "stopOnCaptcha": true,
+  "autoElixir": true,
+  "defaultRuns": 1000,
+  "speedProfile": "fast",
+  "steps": [
+    {
+      "id": "step_1",
+      "name": "Tap Ready Screen (Enable/Disable Auto Attack)",
+      "code": "tap_ready",
+      "action": "tap_ready",
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "id": "step_2",
+      "name": "Confirm Attack (or Click Attack Button Manually After Full Load)",
+      "code": "attack",
+      "action": "attack",
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "id": "step_3",
+      "name": "Instant Reload F5",
+      "code": "reload",
+      "action": "reload"
+    },
+    {
+      "id": "step_4",
+      "name": "Smart Full Auto Finisher (if Boss Survives Turn 1)",
+      "code": "smart_full_auto",
+      "action": "smart_full_auto",
+      "delayAfterMs": 350,
+      "tacticalSkillsMode": "smart",
+      "quickSummon": true
+    },
+    {
+      "id": "step_5",
+      "name": "Confirm Battle Result & Rerun",
+      "code": "confirm_result",
+      "action": "confirm_result"
+    }
+  ]
+}

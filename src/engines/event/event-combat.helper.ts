@@ -1,5 +1,6 @@
 // src/engines/event/event-combat.helper.ts
 import { logNormalDelay, humanizedClick } from '../../human-motor.js';
+import { ACTIVE_EVENT } from '../../events/event.constants.js';
 import { EventEngineHost, ResolvedEventInfo } from './event.types.js';
 
 export class EventCombatHelper {
@@ -118,11 +119,11 @@ export class EventCombatHelper {
     }
 
     return {
-      id: '177',
+      id: ACTIVE_EVENT.id,
       type: 'treasureraid',
-      route: 'event/treasureraid177',
-      url: 'https://game.granbluefantasy.jp/#event/treasureraid177',
-      name: 'treasureraid177'
+      route: `event/${ACTIVE_EVENT.rawId}`,
+      url: `https://game.granbluefantasy.jp/#event/${ACTIVE_EVENT.rawId}`,
+      name: ACTIVE_EVENT.rawId
     };
   }
 
