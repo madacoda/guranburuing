@@ -344,6 +344,11 @@ const TEST_SUITES: TestSuite[] = [
     name: 'Gold Bar Akasha & PBHL Simulator & Blindspot Tests',
     file: 'tests/test-gold-bar-simulator.ts',
     description: 'Verify 15 real-engine blindspot scenarios (BS-01..BS-15) and Monte Carlo Akasha/PBHL comparisons without hitting live CDP or logs'
+  },
+  {
+    name: 'UNF (GW) Token Drawbox Engine Unit Tests',
+    file: 'tests/test-unf-gacha-unit.ts',
+    description: 'Verify draw 1 box -> tap canvas animation -> reset -> confirm -> reload -> rerun loop, Box #61 weapon redirect, and depletion stops'
   }
 ];
 

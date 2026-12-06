@@ -56,17 +56,38 @@ async function main() {
     process.exit(1);
   }
   const cdp = new CdpConnectionManager();
-  const { browser, page } = await cdp.connectWithRetry(3, 2000, forceHeadless, {
+  let { browser, page } = await cdp.connectWithRetry(3, 2000, forceHeadless, {
     cdpPort: acc.cdpPort,
     profileDir: acc.profileDir,
     proxy: acc.proxy
   });
 
+  const readHonorsResilient = async (): Promise<number> => {
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        return await HonorParkService.readLiveTotalHonors(page);
+      } catch (err: any) {
+        console.warn(`[HonorPark] ⚠️ Honor read attempt ${attempt}/4 failed (${err.message}). Re-acquiring active CDP page...`);
+        await new Promise(r => setTimeout(r, 2000));
+        try {
+          const conn = await cdp.connectWithRetry(3, 2000, forceHeadless, {
+            cdpPort: acc.cdpPort,
+            profileDir: acc.profileDir,
+            proxy: acc.proxy
+          });
+          browser = conn.browser;
+          page = conn.page;
+        } catch {}
+      }
+    }
+    return await HonorParkService.readLiveTotalHonors(page);
+  };
+
   try {
     const sentinel = new SentinelWatchdog(page);
 
     // 1. Read live Total Honors from #event/teamraid085
-    let liveHonors = await HonorParkService.readLiveTotalHonors(page);
+    let liveHonors = await readHonorsResilient();
     const initialPlan = HonorParkService.solveOptimalPlan(liveHonors, targetHonors);
     console.log('\n' + HonorParkService.formatPlanReport(initialPlan) + '\n');
 
@@ -91,11 +112,21 @@ async function main() {
     // and re-solve the exact Diophantine plan so any drift or unclaimed raid is automatically compensated.
     const MAX_CHUNK_NM95 = 15;
     let iteration = 0;
+    let previousIterationHonors = -1;
 
-    while (iteration < 30) {
+    while (iteration < 200) {
       iteration++;
-      liveHonors = await HonorParkService.readLiveTotalHonors(page);
+      liveHonors = await readHonorsResilient();
+      sentinel.updatePage(page);
       const remaining = targetHonors - liveHonors;
+
+      if (iteration > 1 && liveHonors === previousIterationHonors) {
+        console.warn(
+          `[HonorPark] ⏸️ Total Honors unchanged after phase (${liveHonors.toLocaleString()} pt). Unite & Fight battle period may be closed (24:00–07:00 JST). Stopping cleanly.`
+        );
+        break;
+      }
+      previousIterationHonors = liveHonors;
 
       if (remaining === 0) {
         console.log('\n================================================================================');
@@ -117,7 +148,7 @@ async function main() {
 
       const nextStep = plan.steps[0];
       const batchRuns =
-        nextStep.quest.id === 'nm95_full'
+        nextStep.quest.id === 'nm150_full' || nextStep.quest.id === 'nm95_full'
           ? Math.min(nextStep.runs, MAX_CHUNK_NM95)
           : nextStep.runs;
 
@@ -135,12 +166,21 @@ async function main() {
       const engine = new UniversalWorkflowEngine(page, sentinel, tmpl, accountId);
       await engine.runLoop({ runs: batchRuns });
       engine.updatePage(page);
+
+      const postBatchHonors = await readHonorsResilient();
+      if (postBatchHonors <= liveHonors) {
+        console.warn(
+          `[HonorPark] 🛑 Total Honors did not increase after batch (${postBatchHonors.toLocaleString()} pt). Unite & Fight battle period may be closed (23:59 JST). Stopping.`
+        );
+        break;
+      }
     }
 
-    const finalHonors = await HonorParkService.readLiveTotalHonors(page);
+    const finalHonors = await readHonorsResilient();
     console.log(`[HonorPark] Final Verified Honors on #event/teamraid085: ${finalHonors.toLocaleString()} pt (Target: ${targetHonors.toLocaleString()} pt, Diff: ${finalHonors - targetHonors} pt)`);
   } finally {
-    await browser.disconnect();
+    await browser.disconnect().catch(() => null);
+    process.exit(0);
   }
 }
 

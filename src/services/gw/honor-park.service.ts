@@ -72,10 +72,20 @@ const ZERO_BUTTON_STEPS: WorkflowStep[] = [
 
 const QUICK_CALL_ATTACK_STEPS: WorkflowStep[] = [
   {
+    id: 'step_0_wait',
+    name: 'Wait for Combat Ready',
+    code: 'wait_element',
+    action: 'wait_element',
+    target: '.btn-attack-start',
+    timeoutMs: 8000
+  },
+  {
     id: 'step_1',
-    name: 'Quick Call Summon (+10 Honor)',
-    code: 'quick_call',
-    action: 'quick_call',
+    name: 'Call Supporter Summon Slot 6 (+10 Honor)',
+    code: 'summon',
+    action: 'summon',
+    slot: 6,
+    ensureCast: true,
     waitForNetwork: 'summon_result.json'
   },
   {
@@ -89,6 +99,7 @@ const QUICK_CALL_ATTACK_STEPS: WorkflowStep[] = [
     name: 'Execute Attack',
     code: 'attack',
     action: 'attack',
+    ensureCast: true,
     waitForNetwork: 'normal_attack_result.json'
   },
   {
@@ -105,29 +116,134 @@ const QUICK_CALL_ATTACK_STEPS: WorkflowStep[] = [
   }
 ];
 
-function buildNm95Steps(includeQuickCall: boolean): WorkflowStep[] {
+const NM90_QC_STEPS: WorkflowStep[] = [
+  {
+    id: 'step_0_wait',
+    name: 'Wait for Combat Ready',
+    code: 'wait_element',
+    action: 'wait_element',
+    target: '.btn-attack-start',
+    timeoutMs: 8000
+  },
+  {
+    id: 'step_1_summon6',
+    name: 'Call Supporter Summon Slot 6 (+10 Honor)',
+    code: 'summon',
+    action: 'summon',
+    slot: 6,
+    ensureCast: true,
+    waitForNetwork: 'summon_result.json'
+  },
+  {
+    id: 'step_2_reload_sum',
+    name: 'Reload F5 (Post-Summon Cancel)',
+    code: 'reload',
+    action: 'reload'
+  },
+  {
+    id: 'step_3_c2s1',
+    name: 'Ilsa Skill 1 (War Eternal +)',
+    code: 'skill',
+    action: 'skill',
+    character: 2,
+    skill: 1,
+    ensureCast: true,
+    waitForNetwork: 'ability_result.json'
+  },
+  {
+    id: 'step_4_c3s1',
+    name: 'Seox Skill 1 (Gate of Sin ++)',
+    code: 'skill',
+    action: 'skill',
+    character: 3,
+    skill: 1,
+    ensureCast: true,
+    waitForNetwork: 'ability_result.json'
+  },
+  {
+    id: 'step_5_attack',
+    name: 'Execute Attack (1T Kill)',
+    code: 'attack',
+    action: 'attack',
+    ensureCast: true,
+    waitForNetwork: 'normal_attack_result.json'
+  },
+  {
+    id: 'step_6_reload',
+    name: 'Reload F5 (Post-Attack Cancel)',
+    code: 'reload',
+    action: 'reload'
+  },
+  {
+    id: 'step_7_confirm',
+    name: 'Confirm Battle Result',
+    code: 'confirm_result',
+    action: 'confirm_result'
+  }
+];
+
+const NM90_ZERO_SUMMON_STEPS: WorkflowStep[] = [
+  {
+    id: 'step_0_wait',
+    name: 'Wait for Combat Ready',
+    code: 'wait_element',
+    action: 'wait_element',
+    target: '.btn-attack-start',
+    timeoutMs: 8000
+  },
+  {
+    id: 'step_1_c2s1',
+    name: 'Ilsa Skill 1 (War Eternal +)',
+    code: 'skill',
+    action: 'skill',
+    character: 2,
+    skill: 1,
+    ensureCast: true,
+    waitForNetwork: 'ability_result.json'
+  },
+  {
+    id: 'step_2_c3s1',
+    name: 'Seox Skill 1 (Gate of Sin ++)',
+    code: 'skill',
+    action: 'skill',
+    character: 3,
+    skill: 1,
+    ensureCast: true,
+    waitForNetwork: 'ability_result.json'
+  },
+  {
+    id: 'step_3_attack',
+    name: 'Execute Attack (1T Kill)',
+    code: 'attack',
+    action: 'attack',
+    ensureCast: true,
+    waitForNetwork: 'normal_attack_result.json'
+  },
+  {
+    id: 'step_4_reload',
+    name: 'Reload F5 (Post-Attack Cancel)',
+    code: 'reload',
+    action: 'reload'
+  },
+  {
+    id: 'step_5_confirm',
+    name: 'Confirm Battle Result',
+    code: 'confirm_result',
+    action: 'confirm_result'
+  }
+];
+
+function buildNm150Steps(): WorkflowStep[] {
   try {
-    const base = TemplateParser.loadTemplate('gw-nm95-dark');
-    if (includeQuickCall) {
-      return base.steps;
-    }
-    // Remove quick_call and its immediate post-summon reload so summon (+10 pt) is omitted
-    const filtered: WorkflowStep[] = [];
-    for (let i = 0; i < base.steps.length; i++) {
-      const s = base.steps[i];
-      const code = s.code || s.action;
-      if (code === 'quick_call') {
-        if (i + 1 < base.steps.length && (base.steps[i + 1].code === 'reload' || base.steps[i + 1].action === 'reload')) {
-          i++;
-        }
-        continue;
-      }
-      filtered.push(s);
-    }
-    return filtered;
+    const base = TemplateParser.loadTemplate('gw-nm150-dark');
+    return base.steps;
   } catch {
     return QUICK_CALL_ATTACK_STEPS;
   }
+}
+
+function buildNm95Steps(_includeQuickCall: boolean): WorkflowStep[] {
+  return buildNm150Steps();
 }
 
 /**
@@ -150,8 +266,23 @@ function buildNm95Steps(includeQuickCall: boolean): WorkflowStep[] {
  *   - Nightmare Lv95 (980681, Demeter, 40 AP, 10 Bait):
  *     - Full Rotation (C4S2 +375, QC +10):   910,385 pt (900,000 HP + 10,000 Clear/MVP + 375 Debuff + 10 Summon)
  *     - No-QC Rotation (C4S2 +375, no QC):   910,375 pt
+ *   - Nightmare Lv150 (980701, Demeter, 50 AP, 20 Bait):
+ *     - Full 3T Rotation (Hades + C4S2 + QC): 4,120,270 pt (4,070,000 HP + 30,000 Clear + 20,000 MVP/Host + 250 Debuff + 20 Summons)
  */
 export const TEAMRAID085_HONOR_CATALOG: GwHonorQuestDefinition[] = [
+  {
+    id: 'nm150_full',
+    name: 'Nightmare Lv150 (Full 3T Rotation)',
+    questId: '980701',
+    questUrl: 'https://game.granbluefantasy.jp/#quest/supporter/980701/1/0/10116',
+    honors: 4120270,
+    apCost: 50,
+    baitCost: 20,
+    estimatedSec: 43,
+    isSolo: true,
+    description: '4,070,000 HP + 50,000 Clear/MVP + 250 C4S2 Debuff + 20 Summons (Hades + Yatima)',
+    buildSteps: () => buildNm150Steps()
+  },
   {
     id: 'nm95_full',
     name: 'Nightmare Lv95 (Full Rotation)',
@@ -167,28 +298,41 @@ export const TEAMRAID085_HONOR_CATALOG: GwHonorQuestDefinition[] = [
   },
   {
     id: 'nm90_qc',
-    name: 'Nightmare Lv90 (Quick Call + Attack)',
+    name: 'Nightmare Lv90 (Summon 6 + Attack)',
     questId: '980671',
     questUrl: 'https://game.granbluefantasy.jp/#quest/supporter/980671/1/0/10116',
     honors: 310010,
     apCost: 30,
     baitCost: 5,
     estimatedSec: 15,
-    isSolo: false,
-    description: '305,000 HP + 5,000 Clear + 10 Quick Call',
-    buildSteps: () => QUICK_CALL_ATTACK_STEPS
+    isSolo: true,
+    description: '305,000 HP + 5,000 Clear + 10 Summon Slot 6',
+    buildSteps: () => NM90_QC_STEPS
+  },
+  {
+    id: 'nm90',
+    name: 'Nightmare Lv90 (1T 2-Skill OTK)',
+    questId: '980671',
+    questUrl: 'https://game.granbluefantasy.jp/#quest/supporter/980671/1/0/10116',
+    honors: 310000,
+    apCost: 30,
+    baitCost: 5,
+    estimatedSec: 12,
+    isSolo: true,
+    description: '305,000 HP + 5,000 Clear (0 summons, 0 debuffs)',
+    buildSteps: () => NM90_ZERO_SUMMON_STEPS
   },
   {
     id: 'ex_plus_qc',
-    name: 'Extreme+ (Quick Call + Attack)',
+    name: 'Extreme+ (Summon 6 + Attack)',
     questId: '980651',
     questUrl: 'https://game.granbluefantasy.jp/#quest/supporter/980651/1/0',
     honors: 127610,
     apCost: 30,
     baitCost: 0,
     estimatedSec: 11,
-    isSolo: false,
-    description: '126,000 HP + 1,600 Clear + 10 Quick Call',
+    isSolo: true,
+    description: '126,000 HP + 1,600 Clear + 10 Summon Slot 6',
     buildSteps: () => QUICK_CALL_ATTACK_STEPS
   },
   {
@@ -200,21 +344,21 @@ export const TEAMRAID085_HONOR_CATALOG: GwHonorQuestDefinition[] = [
     apCost: 30,
     baitCost: 0,
     estimatedSec: 8,
-    isSolo: false,
+    isSolo: true,
     description: '126,000 HP + 1,600 Clear (0 skills)',
     buildSteps: () => ZERO_BUTTON_STEPS
   },
   {
     id: 'ex_qc',
-    name: 'Extreme (Quick Call + Attack)',
+    name: 'Extreme (Summon 6 + Attack)',
     questId: '980641',
     questUrl: 'https://game.granbluefantasy.jp/#quest/supporter/980641/1/0',
     honors: 64810,
     apCost: 30,
     baitCost: 0,
     estimatedSec: 11,
-    isSolo: false,
-    description: '64,800 Base + 10 Quick Call',
+    isSolo: true,
+    description: '64,800 Base + 10 Summon Slot 6',
     buildSteps: () => QUICK_CALL_ATTACK_STEPS
   },
   {
@@ -226,7 +370,7 @@ export const TEAMRAID085_HONOR_CATALOG: GwHonorQuestDefinition[] = [
     apCost: 30,
     baitCost: 0,
     estimatedSec: 8,
-    isSolo: false,
+    isSolo: true,
     description: '64,800 Base (0 skills)',
     buildSteps: () => ZERO_BUTTON_STEPS
   },
@@ -274,8 +418,40 @@ export const TEAMRAID085_HONOR_CATALOG: GwHonorQuestDefinition[] = [
 export class HonorParkService {
   /**
    * Reads the authoritative Total Honors directly from #event/teamraid085.
+   * Uses fast in-page XHR first (zero navigation disruption), with full DOM navigation fallback.
    */
   public static async readLiveTotalHonors(page: Page, eventId = 'teamraid085'): Promise<number> {
+    try {
+      const xhrHonors = await page.evaluate(async (evtId: string) => {
+        const uid = (window as any).Game?.userId || '';
+        const ver = (window as any).Game?.version || '';
+        if (!ver) return null;
+        const now = Date.now();
+        const q = `?_=${now}&t=${now + 1}${uid ? `&uid=${uid}` : ''}`;
+        const res = await fetch(`/${evtId}/top/content/index${q}`, {
+          headers: {
+            Accept: 'application/json, text/javascript, */*; q=0.01',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-Version': String(ver)
+          }
+        });
+        if (!res.ok) return null;
+        const json = await res.json();
+        if (!json?.data) return null;
+        const text = decodeURIComponent(json.data).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        const m = text.match(/Honors\s+Total\s+([0-9,]+)/i);
+        if (m && m[1]) {
+          const val = parseInt(m[1].replace(/,/g, ''), 10);
+          if (!isNaN(val) && val >= 0) return val;
+        }
+        return null;
+      }, eventId).catch(() => null);
+
+      if (typeof xhrHonors === 'number' && xhrHonors >= 0) {
+        return xhrHonors;
+      }
+    } catch {}
+
     const curUrl = page.url();
     if (curUrl.includes(`#event/${eventId}`)) {
       await page.evaluate(() => {
@@ -337,8 +513,10 @@ export class HonorParkService {
     }
 
     const byId = new Map<string, GwHonorQuestDefinition>(catalog.map(q => [q.id, q]));
+    const qNm150 = byId.get('nm150_full');
     const qNm95 = byId.get('nm95_full')!;
     const qNm90Qc = byId.get('nm90_qc')!;
+    const qNm90 = byId.get('nm90');
     const qExPlusQc = byId.get('ex_plus_qc')!;
     const qExPlus = byId.get('ex_plus')!;
     const qExQc = byId.get('ex_qc')!;
@@ -351,12 +529,12 @@ export class HonorParkService {
     const alignedGap = gap - (gap % 5);
 
     // Precompute minimum-run exact DP for any 200-multiple up to MAX_DP_UNITS (where 1 unit = 200 honors)
-    // Max remainder we need to solve with 200-multiple quests is ~3,000,000 honors = 15,000 units of 200.
-    const MAX_DP_HONORS = 3_200_000;
+    const MAX_DP_HONORS = 6_000_000;
     const UNIT = 200;
     const maxUnits = Math.floor(MAX_DP_HONORS / UNIT);
 
     const mod200Quests: { quest: GwHonorQuestDefinition; units: number }[] = [
+      ...(qNm90 ? [{ quest: qNm90, units: qNm90.honors / UNIT }] : []), // 1550
       { quest: qExPlus, units: qExPlus.honors / UNIT }, // 638
       { quest: qEx, units: qEx.honors / UNIT },         // 324
       { quest: qVh, units: qVh.honors / UNIT },         // 107
@@ -383,73 +561,78 @@ export class HonorParkService {
       }
     }
 
-    const maxNm95 = Math.floor(alignedGap / qNm95.honors);
-    const minNm95 = Math.max(0, maxNm95 - 15);
+    const maxNm150 = qNm150 ? Math.floor(alignedGap / qNm150.honors) : 0;
+    const minNm150 = Math.max(0, maxNm150 - 3);
 
     let bestTotalWeight = INF;
     let bestCounts: Map<string, number> | null = null;
     let bestAchievedHonors = 0;
 
-    // Search over candidate NM95 run counts and candidate Quick-Call (+10 mod 200) carrier counts
-    for (let n95 = maxNm95; n95 >= minNm95; n95--) {
-      const remAfter95 = alignedGap - n95 * qNm95.honors;
-      if (remAfter95 < 0) continue;
+    // Search over candidate NM150 run counts, NM95 run counts, and Quick-Call (+10 mod 200) carrier counts
+    for (let n150 = maxNm150; n150 >= minNm150; n150--) {
+      const remAfter150 = alignedGap - (qNm150 ? n150 * qNm150.honors : 0);
+      if (remAfter150 < 0) continue;
 
-      // To make remaining honors divisible by 10, (remAfter95 % 10) must be 0.
-      if (remAfter95 % 10 !== 0) continue;
+      const maxNm95 = qNm150
+        ? (remAfter150 % 10 === 5 && remAfter150 >= qNm95.honors ? 1 : 0)
+        : Math.floor(remAfter150 / qNm95.honors);
+      const minNm95 = qNm150 ? maxNm95 : Math.max(0, maxNm95 - 15);
 
-      // How many (+10 mod 200) runs `kQc` do we need so that (remAfter95 - kQc * 10) is divisible by 200?
-      // Since each QC carrier (`nm90_qc` = 310,010, `ex_plus_qc` = 127,610, `ex_qc` = 64,810) is === 10 (mod 200),
-      // any combination of `n90Qc + nExPlusQc + nExQc = kQc` shifts the residue mod 200 by `10 * kQc`.
-      const remMod200 = remAfter95 % 200;
-      const minKQc = remMod200 === 0 ? 0 : remMod200 / 10; // in 0..19
+      for (let n95 = maxNm95; n95 >= minNm95; n95--) {
+        const remAfter95 = remAfter150 - n95 * qNm95.honors;
+        if (remAfter95 < 0) continue;
 
-      // Also allow using additional blocks of 20 QC runs if NM90_QC is faster for large remainders,
-      // or simple NM90_QC decomposition. Here we test kQc = minKQc.
-      const kQc = minKQc;
+        // To make remaining honors divisible by 10, (remAfter95 % 10) must be 0.
+        if (remAfter95 % 10 !== 0) continue;
 
-      // Distribute kQc across (n90Qc, nExPlusQc, nExQc) to maximize honor coverage without exceeding remAfter95
-      for (let n90Qc = kQc; n90Qc >= 0; n90Qc--) {
-        for (let nExPlusQc = kQc - n90Qc; nExPlusQc >= 0; nExPlusQc--) {
-          const nExQc = kQc - n90Qc - nExPlusQc;
-          const qcHonors =
-            n90Qc * qNm90Qc.honors +
-            nExPlusQc * qExPlusQc.honors +
-            nExQc * qExQc.honors;
+        const remMod200 = remAfter95 % 200;
+        const minKQc = remMod200 === 0 ? 0 : remMod200 / 10; // in 0..19
+        const kQc = minKQc;
 
-          const remFor200 = remAfter95 - qcHonors;
-          if (remFor200 < 0 || remFor200 > MAX_DP_HONORS) continue;
-          if (remFor200 % UNIT !== 0) continue;
+        for (let n90Qc = kQc; n90Qc >= 0; n90Qc--) {
+          for (let nExPlusQc = kQc - n90Qc; nExPlusQc >= 0; nExPlusQc--) {
+            const nExQc = kQc - n90Qc - nExPlusQc;
+            const qcHonors =
+              n90Qc * qNm90Qc.honors +
+              nExPlusQc * qExPlusQc.honors +
+              nExQc * qExQc.honors;
 
-          const u = remFor200 / UNIT;
-          if (dpCost[u] >= INF) continue;
+            const remFor200 = remAfter95 - qcHonors;
+            if (remFor200 < 0 || remFor200 > MAX_DP_HONORS) continue;
+            if (remFor200 % UNIT !== 0) continue;
 
-          const prefixWeight =
-            n95 * (1000 + qNm95.estimatedSec) +
-            n90Qc * (1000 + qNm90Qc.estimatedSec) +
-            nExPlusQc * (1000 + qExPlusQc.estimatedSec) +
-            nExQc * (1000 + qExQc.estimatedSec);
+            const u = remFor200 / UNIT;
+            if (dpCost[u] >= INF) continue;
 
-          const totalWeight = prefixWeight + dpCost[u];
-          if (totalWeight < bestTotalWeight) {
-            bestTotalWeight = totalWeight;
-            const counts = new Map<string, number>();
-            if (n95 > 0) counts.set(qNm95.id, n95);
-            if (n90Qc > 0) counts.set(qNm90Qc.id, n90Qc);
-            if (nExPlusQc > 0) counts.set(qExPlusQc.id, nExPlusQc);
-            if (nExQc > 0) counts.set(qExQc.id, nExQc);
+            const prefixWeight =
+              (qNm150 ? n150 * (1000 + qNm150.estimatedSec) : 0) +
+              n95 * (1000 + qNm95.estimatedSec) +
+              n90Qc * (1000 + qNm90Qc.estimatedSec) +
+              nExPlusQc * (1000 + qExPlusQc.estimatedSec) +
+              nExQc * (1000 + qExQc.estimatedSec);
 
-            let curU = u;
-            while (curU > 0) {
-              const idx = dpChoice[curU];
-              if (idx < 0) break;
-              const q = mod200Quests[idx].quest;
-              counts.set(q.id, (counts.get(q.id) || 0) + 1);
-              curU -= mod200Quests[idx].units;
+            const totalWeight = prefixWeight + dpCost[u];
+            if (totalWeight < bestTotalWeight) {
+              bestTotalWeight = totalWeight;
+              const counts = new Map<string, number>();
+              if (qNm150 && n150 > 0) counts.set(qNm150.id, n150);
+              if (n95 > 0) counts.set(qNm95.id, n95);
+              if (n90Qc > 0) counts.set(qNm90Qc.id, n90Qc);
+              if (nExPlusQc > 0) counts.set(qExPlusQc.id, nExPlusQc);
+              if (nExQc > 0) counts.set(qExQc.id, nExQc);
+
+              let curU = u;
+              while (curU > 0) {
+                const idx = dpChoice[curU];
+                if (idx < 0) break;
+                const q = mod200Quests[idx].quest;
+                counts.set(q.id, (counts.get(q.id) || 0) + 1);
+                curU -= mod200Quests[idx].units;
+              }
+
+              bestCounts = counts;
+              bestAchievedHonors = alignedGap;
             }
-
-            bestCounts = counts;
-            bestAchievedHonors = alignedGap;
           }
         }
       }
@@ -537,7 +720,7 @@ export class HonorParkService {
       stopOnCaptcha: true,
       autoElixir: true,
       defaultRuns: runs,
-      speedProfile: 'fast',
+      speedProfile: quest.id.startsWith('nm150') || quest.id.startsWith('nm95') ? 'turbo' : 'fast',
       steps: quest.buildSteps()
     };
   }
