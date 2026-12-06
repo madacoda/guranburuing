@@ -3075,14 +3075,105 @@ export class CombatExecutionService {
     const initialHonors = this.ctx.state.currentScore;
     const maxRetries = 3;
 
+    const inspectReadyState = async () => {
+      return await this.page
+        .evaluate((targetFps: number) => {
+          const cjs = (window as any).createjs;
+          if (cjs?.Ticker) {
+            cjs.Ticker.framerate = targetFps;
+            if (typeof cjs.Ticker.setInterval === 'function') cjs.Ticker.setInterval(1000 / targetFps);
+          }
+          const getStyle = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle.bind(window) : null;
+          const isVis = (el: HTMLElement | null) => {
+            if (!el) return false;
+            if (el.offsetParent === null) return false;
+            if (!getStyle) return true;
+            const cs = getStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+          };
+
+          const startDir = document.querySelector('.cnt-raid .prt-start-direction, .prt-start-direction') as HTMLElement | null;
+          const prtReady = document.querySelector('.cnt-raid .prt-ready, .prt-ready, .cnt-ready, .prt-popup-ready') as HTMLElement | null;
+          const startDirVisible = isVis(startDir);
+          const isDisabled = Boolean(startDir && startDir.classList?.contains('disable-ready-auto-setting'));
+          const prtReadyVisible = isVis(prtReady);
+          const hasTappableReady = Boolean((startDirVisible && !isDisabled) || prtReadyVisible);
+
+          const stage = (window as any).stage;
+          const gStatus = stage?.gGameStatus;
+          const hasReadyAutoOnDom = Boolean(document.querySelector('.prt-auto-setting .btn-ready-auto'));
+          const autoFlag = Boolean((window as any).auto_flag) || hasReadyAutoOnDom || Boolean(gStatus?.auto_attack);
+          const autoAttacking = Boolean(gStatus?.attacking === 1 || gStatus?.attacking === true || gStatus?.turn_ing === 1);
+
+          const atkEl = document.querySelector('.btn-attack-start') as HTMLElement | null;
+          const atkAlreadyReady = Boolean(
+            !startDirVisible &&
+            !prtReadyVisible &&
+            atkEl &&
+            (atkEl.offsetWidth === undefined || atkEl.offsetWidth > 0) &&
+            (!getStyle || getStyle(atkEl).display !== 'none') &&
+            atkEl.classList?.contains('display-on') &&
+            !atkEl.classList?.contains('display-off') &&
+            !atkEl.classList?.contains('lock')
+          );
+
+          const tappableEl = (startDirVisible && !isDisabled) ? startDir : (prtReadyVisible ? prtReady : null);
+          let rect: { x: number; y: number; width: number; height: number } | null = null;
+          if (tappableEl && typeof tappableEl.getBoundingClientRect === 'function') {
+            const r = tappableEl.getBoundingClientRect();
+            if (r.width > 20 && r.height > 20) {
+              rect = { x: r.x, y: r.y, width: r.width, height: r.height };
+            }
+          }
+
+          return {
+            startDirVisible,
+            isDisabled,
+            prtReadyVisible,
+            hasTappableReady,
+            autoFlag,
+            autoAttacking,
+            atkAlreadyReady,
+            rect
+          };
+        }, config.TICKER_FPS)
+        .catch(() => ({
+          startDirVisible: false,
+          isDisabled: false,
+          prtReadyVisible: false,
+          hasTappableReady: false,
+          autoFlag: false,
+          autoAttacking: false,
+          atkAlreadyReady: false,
+          rect: null as { x: number; y: number; width: number; height: number } | null
+        }));
+    };
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       if (this.ctx.state.stopRequested) return false;
 
-      await this.deps.combatResolution.waitForBattleToMount(8000);
+      const quickMountCheck = await this.page
+        .evaluate(() => {
+          const hash = window.location.hash || '';
+          const isCombat = /^#(raid(_multi|_semi)?|battle)\/\d+/.test(hash) || hash.includes('replicard/battle');
+          const hasStartDir = Boolean(document.querySelector('.cnt-raid .prt-start-direction, .prt-start-direction, .cnt-raid .prt-ready, .prt-ready'));
+          const hasStageOrAtk = Boolean((window as any).stage || document.querySelector('.btn-attack-start'));
+          return { isCombat, hasStartDir, hasStageOrAtk };
+        })
+        .catch(() => ({ isCombat: false, hasStartDir: false, hasStageOrAtk: false }));
+
+      if (attempt > 1 || !quickMountCheck.isCombat || (!quickMountCheck.hasStartDir && !quickMountCheck.hasStageOrAtk)) {
+        await this.deps.combatResolution.waitForBattleToMount(8000);
+      }
       if (await this.deps.combatResolution.isBattleEnded()) return true;
 
-      await this.deps.combatResolution.checkAndDismissProcessingTurnPopup();
-      await this.deps.combatResolution.dismissCombatDrawersAndPopups();
+      if (!quickMountCheck.hasStartDir) {
+        const readyCheck = await inspectReadyState();
+        if (!readyCheck.startDirVisible && !readyCheck.prtReadyVisible) {
+          await this.deps.combatResolution.checkAndDismissProcessingTurnPopup();
+          await this.deps.combatResolution.dismissCombatDrawersAndPopups();
+        }
+      }
 
       if (this.ctx.state.currentTurn > initialTurn || (this.ctx.state.currentScore > initialHonors && initialHonors > 0)) {
         await this.deps.combatResolution.syncCurrentHonors();
@@ -3093,7 +3184,7 @@ export class CombatExecutionService {
         return true;
       }
 
-      // 1. Arm network/turn resolution listener BEFORE tapping the READY screen so fast responses are never missed
+      // 1. Arm network/turn resolution listener BEFORE waiting/tapping READY so fast responses are never missed
       let turnResolved = false;
       const combatPromise = this.deps.combatResolution
         .waitForCombatTurnResolution(targetNet, isTurbo ? 6000 : 12000)
@@ -3102,91 +3193,130 @@ export class CombatExecutionService {
           return ok;
         });
 
-      // 2. Tap READY screen ("TAP TO THE SCREEN") once with full Human Motor kinematics
-      //    (Log-Normal reaction latency -> 2D Gaussian coordinate -> Cubic Bézier trajectory -> Microswitch hold & tap)
+      // 2. Wait cleanly for .prt-start-direction:not(.disable-ready-auto-setting) or visible .prt-ready (without Tween.tick fast-forwarding past it)
+      let preTap = await inspectReadyState();
+      const enableWaitStart = Date.now();
+      const enableTimeoutMs = isTurbo ? 1000 : 1600;
+      while (
+        !turnResolved &&
+        preTap.startDirVisible &&
+        preTap.isDisabled &&
+        !preTap.prtReadyVisible &&
+        !preTap.atkAlreadyReady &&
+        !preTap.autoAttacking &&
+        Date.now() - enableWaitStart < enableTimeoutMs
+      ) {
+        if (this.ctx.state.stopRequested) return false;
+        await new Promise(r => setTimeout(r, 25));
+        preTap = await inspectReadyState();
+      }
+
+      // 3. Tap READY screen once with closed-loop single-tap guard (never double-tap GBF's window.auto_flag toggle)
       const useHumanMotor = this.ctx.template?.humanMotor !== false;
       const vp = this.page.viewport() || { width: 480, height: 960 };
-      const readyTapX = Math.max(
-        24,
-        Math.min(vp.width - 24, Math.round(vp.width * 0.5 + (useHumanMotor ? sampleGaussian(0, 14) : 0)))
-      );
-      const readyTapY = Math.max(
-        48,
-        Math.min(vp.height - 48, Math.round(vp.height * 0.385 + (useHumanMotor ? sampleGaussian(0, 16) : 0)))
-      );
-
-      // Inspect READY overlay & combat button state before physical actuation
-      const preTapCheck = await this.page.evaluate((targetFps: number) => {
-        const cjs = (window as any).createjs;
-        if (cjs?.Ticker) {
-          cjs.Ticker.framerate = targetFps;
-          if (typeof cjs.Ticker.setInterval === 'function') cjs.Ticker.setInterval(1000 / targetFps);
-        }
-        if (cjs?.Tween?.tick) {
-          cjs.Tween.tick(1500, false);
-        }
-        const readyEl = document.querySelector('.prt-ready, .cnt-ready, .prt-popup-ready, #ready, .prt-start') as HTMLElement | null;
-        const hasVisibleReady = !!(readyEl && readyEl.offsetParent !== null && window.getComputedStyle(readyEl).display !== 'none');
-        const atkEl = document.querySelector('.btn-attack-start') as HTMLElement | null;
-        const atkAlreadyReady = !!(
-          atkEl &&
-          atkEl.offsetWidth > 0 &&
-          window.getComputedStyle(atkEl).display !== 'none' &&
-          !atkEl.classList.contains('display-off') &&
-          !atkEl.classList.contains('lock')
-        );
-        return { hasVisibleReady, atkAlreadyReady };
-      }, config.TICKER_FPS).catch(() => ({ hasVisibleReady: false, atkAlreadyReady: false }));
-
-      if (useHumanMotor && !config.isProduction) {
-        await humanReactionDelay(isTurbo ? 25 : 70, 0.18);
-        await moveMouseSmoothly(this.page, { x: readyTapX, y: readyTapY }).catch(() => null);
+      let readyTapX: number;
+      let readyTapY: number;
+      if (preTap.rect) {
+        const minX = Math.round(preTap.rect.x + 20);
+        const maxX = Math.max(minX, Math.round(preTap.rect.x + preTap.rect.width - 20));
+        const minY = Math.round(preTap.rect.y + 20);
+        const maxY = Math.max(minY, Math.round(preTap.rect.y + preTap.rect.height - 20));
+        readyTapX = Math.max(minX, Math.min(maxX, Math.round(preTap.rect.x + preTap.rect.width * 0.5 + (useHumanMotor ? sampleGaussian(0, 14) : 0))));
+        readyTapY = Math.max(minY, Math.min(maxY, Math.round(preTap.rect.y + preTap.rect.height * 0.42 + (useHumanMotor ? sampleGaussian(0, 16) : 0))));
+      } else {
+        readyTapX = Math.max(24, Math.min(vp.width - 24, Math.round(vp.width * 0.5 + (useHumanMotor ? sampleGaussian(0, 14) : 0))));
+        readyTapY = Math.max(48, Math.min(vp.height - 48, Math.round(vp.height * 0.385 + (useHumanMotor ? sampleGaussian(0, 16) : 0))));
       }
 
-      if (preTapCheck.hasVisibleReady) {
-        console.log(`[Combat] [tap_ready] Tapping READY screen ("TAP TO THE SCREEN") with human motor at (${readyTapX}, ${readyTapY})...`);
+      let readyTapped = false;
+      let autoArmed = preTap.autoFlag;
+
+      if (preTap.hasTappableReady && preTap.autoFlag) {
+        console.log('[Combat] [tap_ready] ✅ READY Auto-Attack already armed (window.auto_flag=true).');
+      } else if (preTap.hasTappableReady && !preTap.autoFlag && !preTap.autoAttacking && !turnResolved) {
+        if (useHumanMotor && !config.isProduction) {
+          await moveMouseSmoothly(this.page, { x: readyTapX, y: readyTapY }).catch(() => null);
+        }
+        console.log(`[Combat] [tap_ready] Tapping READY screen ("Tap the screen to enable/disable auto attack") at (${readyTapX}, ${readyTapY})...`);
         await this.page.touchscreen.tap(readyTapX, readyTapY).catch(() => null);
-        if (useHumanMotor && typeof this.page.mouse?.down === 'function' && typeof this.page.mouse?.up === 'function') {
-          await this.page.mouse.down().catch(() => null);
-          await logNormalDelay(isTurbo ? 18 : 42, 0.18);
-          await this.page.mouse.up().catch(() => null);
-        } else {
-          await this.page.mouse.click(readyTapX, readyTapY).catch(() => null);
+        readyTapped = true;
+
+        await new Promise(r => setTimeout(r, 45));
+        let postTap = await inspectReadyState();
+        autoArmed = postTap.autoFlag;
+
+        if (postTap.autoFlag) {
+          console.log('[Combat] [tap_ready] ✅ READY Auto-Attack armed via touchscreen tap (window.auto_flag=true).');
+        } else if (!postTap.autoAttacking && !turnResolved && postTap.hasTappableReady) {
+          await this.page
+            .evaluate(() => {
+              const targetEl =
+                (document.querySelector('.cnt-raid .prt-start-direction:not(.disable-ready-auto-setting), .prt-start-direction:not(.disable-ready-auto-setting)') as HTMLElement | null) ||
+                (document.querySelector('.cnt-raid .prt-ready, .prt-ready, .cnt-ready, .prt-popup-ready') as HTMLElement | null);
+              if (targetEl) {
+                const $ = (window as any).$ || (window as any).Zepto;
+                if ($) {
+                  $(targetEl).trigger('tap');
+                } else if (typeof targetEl.click === 'function') {
+                  targetEl.click();
+                }
+              }
+            })
+            .catch(() => null);
+
+          await new Promise(r => setTimeout(r, 45));
+          postTap = await inspectReadyState();
+          autoArmed = postTap.autoFlag;
+          if (postTap.autoFlag) {
+            console.log('[Combat] [tap_ready] ✅ READY Auto-Attack armed (window.auto_flag=true).');
+          }
         }
       }
 
-      const readyState = await this.page.evaluate((x: number, y: number) => {
-        const readyEl = document.querySelector('.prt-ready, .cnt-ready, .prt-popup-ready, #ready, .prt-start') as HTMLElement | null;
-        const hasVisibleReady = !!(readyEl && readyEl.offsetParent !== null && window.getComputedStyle(readyEl).display !== 'none');
-        const targetEl =
-          readyEl ||
-          (typeof document.elementFromPoint === 'function' ? (document.elementFromPoint(x, y) as HTMLElement | null) : null) ||
-          (document.querySelector('canvas, .cnt-raid') as HTMLElement | null);
-        if (targetEl) {
-          const $ = (window as any).$ || (window as any).Zepto;
-          if ($) $(targetEl).trigger('tap');
-          if (typeof targetEl.click === 'function') targetEl.click();
-        }
-        const atkEl = document.querySelector('.btn-attack-start') as HTMLElement | null;
-        const atkAlreadyReady = !!(
-          atkEl &&
-          atkEl.offsetWidth > 0 &&
-          window.getComputedStyle(atkEl).display !== 'none' &&
-          !atkEl.classList.contains('display-off') &&
-          !atkEl.classList.contains('lock')
-        );
-        return { hasVisibleReady: hasVisibleReady || Boolean(readyEl), atkAlreadyReady };
-      }, readyTapX, readyTapY).catch(() => preTapCheck);
-
-      // 3. Grace window: check if tapping READY automatically triggered the attack / quick summon
-      const autoGraceMs = (preTapCheck.hasVisibleReady || readyState.hasVisibleReady) ? (isTurbo ? 350 : 450) : 40;
+      // 4. Grace window: wait for auto-attack turn resolution when READY was tapped or armed
+      const autoGraceMs = (readyTapped || autoArmed) ? (isTurbo ? 1600 : 2400) : 40;
       const graceStart = Date.now();
       while (!turnResolved && Date.now() - graceStart < autoGraceMs) {
         if (this.ctx.state.stopRequested) return false;
+        if (readyTapped || autoArmed) {
+          const graceState = await this.page
+            .evaluate(() => {
+              const getStyle = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle.bind(window) : null;
+              const stage = (window as any).stage;
+              const gStatus = stage?.gGameStatus;
+              const hasReadyAutoOnDom = Boolean(document.querySelector('.prt-auto-setting .btn-ready-auto'));
+              const autoFlag = Boolean((window as any).auto_flag) || hasReadyAutoOnDom || Boolean(gStatus?.auto_attack);
+              const autoAttacking = Boolean(gStatus?.attacking === 1 || gStatus?.attacking === true || gStatus?.turn_ing === 1);
+              if (autoFlag) {
+                const cjs = (window as any).createjs;
+                if (cjs?.Tween?.tick) cjs.Tween.tick(1500, false);
+              }
+              const readyEl = document.querySelector('.cnt-raid .prt-start-direction, .prt-start-direction, .cnt-raid .prt-ready, .prt-ready, .cnt-ready, .prt-popup-ready') as HTMLElement | null;
+              const readyStillVisible = Boolean(readyEl && readyEl.offsetParent !== null && (!getStyle || getStyle(readyEl).display !== 'none'));
+              const atkEl = document.querySelector('.btn-attack-start') as HTMLElement | null;
+              const atkReady = Boolean(
+                !readyStillVisible &&
+                atkEl &&
+                (atkEl.offsetWidth === undefined || atkEl.offsetWidth > 0) &&
+                (!getStyle || getStyle(atkEl).display !== 'none') &&
+                atkEl.classList?.contains('display-on') &&
+                !atkEl.classList?.contains('display-off') &&
+                !atkEl.classList?.contains('lock')
+              );
+              return { autoFlag, autoAttacking, readyStillVisible, atkReady };
+            })
+            .catch(() => ({ autoFlag: autoArmed, autoAttacking: false, readyStillVisible: false, atkReady: false }));
+
+          autoArmed = autoArmed || graceState.autoFlag;
+          if (graceState.autoAttacking) break;
+          if (!graceState.readyStillVisible && !graceState.autoFlag && !graceState.autoAttacking && graceState.atkReady) {
+            break;
+          }
+        }
         await new Promise(r => setTimeout(r, 25));
       }
 
-      // 4. Confirm the attack (if not triggered by READY tap, click Attack / Quick Summon button manually after fully loaded screen)
+      // 5. Confirm the attack (if not triggered by READY tap, click Attack / Quick Summon button manually after fully loaded screen)
       let manualActionDispatched = false;
       if (!turnResolved) {
         if (isQuickSummonTarget) {
@@ -3210,7 +3340,7 @@ export class CombatExecutionService {
           // Wait for screen to be fully loaded (.prt-ready dismissed and .btn-attack-start interactable) unless auto-attack already started
           const loadWaitStart = Date.now();
           const loadTimeoutMs = isTurbo ? 1200 : 3000;
-          let atkReady = readyState.atkAlreadyReady;
+          let atkReady = preTap.atkAlreadyReady;
 
           while (!turnResolved && !atkReady && Date.now() - loadWaitStart < loadTimeoutMs) {
             if (this.ctx.state.stopRequested) return false;
@@ -3230,15 +3360,17 @@ export class CombatExecutionService {
               const gStatus = stage?.gGameStatus;
               const autoAttacking = Boolean(gStatus?.attacking === 1 || gStatus?.attacking === true || gStatus?.turn_ing === 1);
 
-              const activeReady = document.querySelector('.prt-ready, .cnt-ready, .prt-popup-ready, #ready, .prt-start') as HTMLElement | null;
-              const readyStillVisible = !!(activeReady && activeReady.offsetParent !== null && window.getComputedStyle(activeReady).display !== 'none');
+              const activeReady = document.querySelector('.cnt-raid .prt-start-direction, .prt-start-direction, .cnt-raid .prt-ready, .prt-ready, .cnt-ready, .prt-popup-ready') as HTMLElement | null;
+              const getStyle = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle.bind(window) : null;
+              const readyStillVisible = !!(activeReady && activeReady.offsetParent !== null && (!getStyle || getStyle(activeReady).display !== 'none'));
 
               const el = document.querySelector('.btn-attack-start') as HTMLElement | null;
-              if (!el || el.offsetWidth === 0 || window.getComputedStyle(el).display === 'none') {
+              if (!el || el.offsetWidth === 0 || (getStyle && getStyle(el).display === 'none')) {
                 return { atkReady: false, autoAttacking };
               }
               const isLocked = el.classList.contains('display-off') || el.classList.contains('lock');
-              return { atkReady: !isLocked && !readyStillVisible, autoAttacking };
+              const isDisplayOn = el.classList.contains('display-on');
+              return { atkReady: isDisplayOn && !isLocked && !readyStillVisible, autoAttacking };
             }).catch(() => ({ atkReady: false, autoAttacking: false }));
 
             if (loadCheck.autoAttacking) {

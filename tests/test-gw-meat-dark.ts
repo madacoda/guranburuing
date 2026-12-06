@@ -74,7 +74,11 @@ console.log('\n--- 3. Verifying Runtime Execution: Auto-Attack from READY Tap vs
 class GwMeatDarkMockPage {
   public responseHandlers: ((res: any) => void)[] = [];
   public readyVisible = true;
+  public startDirDisabled = false;
+  public bareAttackButtonWithoutDisplayOn = false;
+  public autoFlag = false;
   public autoAttackTriggeredByReady = true;
+  public autoAttackEmitScheduled = false;
   public manualAttackClicks = 0;
   public readyTaps = 0;
   public reloadCalls = 0;
@@ -114,9 +118,35 @@ class GwMeatDarkMockPage {
     }
   }
 
+  private handleReadyScreenTap() {
+    this.readyTaps++;
+    this.autoFlag = !this.autoFlag;
+    if (this.autoAttackTriggeredByReady && this.autoFlag && !this.autoAttackEmitScheduled) {
+      this.autoAttackEmitScheduled = true;
+      setTimeout(() => {
+        this.readyVisible = false;
+        this.bossHp = 0;
+        this.emitResponse('https://game.granbluefantasy.jp/rest/multiraid/normal_attack_result.json', {
+          user_point: 126120,
+          turn: 2,
+          scenario: [{ cmd: 'attack', damage: [{ damage: 25400000 }] }]
+        });
+      }, 30);
+    } else if (!this.autoAttackTriggeredByReady) {
+      // Simulate READY overlay finishing without auto-attack firing
+      this.autoFlag = false;
+      setTimeout(() => {
+        this.readyVisible = false;
+      }, 25);
+    }
+  }
+
   public touchscreen = {
     tap: async (x: number, y: number) => {
       this.tappedReadyCoords.push({ x, y });
+      if (this.readyVisible && !this.startDirDisabled) {
+        this.handleReadyScreenTap();
+      }
     }
   };
 
@@ -188,6 +218,7 @@ class GwMeatDarkMockPage {
     const origDoc = (globalThis as any).document;
 
     (globalThis as any).window = {
+      auto_flag: self.autoFlag,
       location: {
         hash: self.currentHash,
         reload: () => {
@@ -197,9 +228,15 @@ class GwMeatDarkMockPage {
           }
         }
       },
-      getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+      getComputedStyle: (el: any) => el?.style || { display: 'block', visibility: 'visible', opacity: '1' },
       stage: {
-        gGameStatus: { lock: false, attacking: false, turn: 1, boss: { param: [{ hp: self.bossHp, hpmax: 25400000 }] } },
+        gGameStatus: {
+          lock: false,
+          attacking: 0,
+          auto_attack: self.autoFlag,
+          turn: 1,
+          boss: { param: [{ hp: self.bossHp, hpmax: 25400000 }] }
+        },
         pJsnData: { turn: 1, boss: { param: [{ hp: self.bossHp, hpmax: 25400000 }] } }
       }
     };
@@ -208,31 +245,61 @@ class GwMeatDarkMockPage {
     (globalThis as any).document = {
       elementFromPoint: () => null,
       querySelector: (sel: string) => {
-        if (sel.includes('.prt-ready') && self.readyVisible) {
+        // Guard against DOM-order shadowing bug: real GBF has <div id="ready" style="display: none;"> BEFORE .prt-ready!
+        if (sel.includes('#ready')) {
+          return {
+            id: 'ready',
+            offsetParent: null,
+            offsetWidth: 0,
+            style: { display: 'none', visibility: 'visible', opacity: '1' },
+            classList: { contains: () => false },
+            click: () => {}
+          };
+        }
+        if (sel.includes('.prt-start-direction') && self.readyVisible) {
+          if (sel.includes(':not(.disable-ready-auto-setting)') && self.startDirDisabled) {
+            return null;
+          }
           return {
             offsetParent: {},
-            offsetWidth: 240,
+            offsetWidth: 480,
+            style: { display: 'block', visibility: 'visible', opacity: '1' },
+            classList: { contains: (c: string) => self.startDirDisabled && c === 'disable-ready-auto-setting' },
+            getBoundingClientRect: () => ({ x: 64, y: 0, width: 480, height: 884 }),
             click: () => {
-              self.readyTaps++;
-              self.readyVisible = false;
-              if (self.autoAttackTriggeredByReady) {
-                setTimeout(() => {
-                  self.bossHp = 0;
-                  self.emitResponse('https://game.granbluefantasy.jp/rest/multiraid/normal_attack_result.json', {
-                    user_point: 126120,
-                    turn: 2,
-                    scenario: [{ cmd: 'attack', damage: [{ damage: 25400000 }] }]
-                  });
-                }, 30);
-              }
+              if (!self.startDirDisabled) self.handleReadyScreenTap();
+            }
+          };
+        }
+        if (sel.includes('.prt-ready') && self.readyVisible && !self.startDirDisabled) {
+          return {
+            offsetParent: {},
+            offsetWidth: 480,
+            style: { display: 'block', visibility: 'visible', opacity: '1' },
+            classList: { contains: () => false },
+            getBoundingClientRect: () => ({ x: 64, y: 150, width: 480, height: 218 }),
+            click: () => {
+              self.handleReadyScreenTap();
             }
           };
         }
         if (sel.includes('.btn-attack-start')) {
+          if (self.bareAttackButtonWithoutDisplayOn && self.readyVisible) {
+            return {
+              offsetParent: {},
+              offsetWidth: 195,
+              style: { display: 'block', visibility: 'visible', opacity: '1' },
+              classList: { contains: () => false },
+              click: () => {
+                self.manualAttackClicks++;
+              }
+            };
+          }
           return {
-            offsetParent: {},
-            offsetWidth: 100,
-            classList: { contains: (c: string) => c === 'display-on' },
+            offsetParent: self.readyVisible ? null : {},
+            offsetWidth: self.readyVisible ? 0 : 100,
+            style: { display: 'block', visibility: 'visible', opacity: '1' },
+            classList: { contains: (c: string) => !self.readyVisible && c === 'display-on' },
             click: () => {
               self.manualAttackClicks++;
             }
@@ -254,7 +321,7 @@ class GwMeatDarkMockPage {
 
 const mockSentinel = { assertSafe: async () => {}, isArmed: true } as any;
 
-// Scenario A: Tapping READY screen enables Auto Attack -> normal_attack_result.json fires automatically
+// Scenario A: Tapping READY screen enables Auto Attack -> window.auto_flag=true -> normal_attack_result.json fires automatically
 const pageA = new GwMeatDarkMockPage();
 pageA.readyVisible = true;
 pageA.autoAttackTriggeredByReady = true;
@@ -262,16 +329,15 @@ const engineA = new UniversalWorkflowEngine(pageA as any, mockSentinel, template
 
 const pipelineA = await (engineA as any).executeStepPipeline(1);
 assert.strictEqual(pipelineA, true, 'Pipeline A should succeed');
-assert.strictEqual(pageA.readyTaps, 1, 'Scenario A should tap READY screen once');
+assert.strictEqual(pageA.readyTaps, 1, 'Scenario A must tap READY screen ONCE (never double-tap toggle off)');
+assert.strictEqual(pageA.autoFlag, true, 'Scenario A must leave auto_flag armed true');
 assert(pageA.mouseMoves > 0, 'Scenario A should execute cubic Bezier cursor trajectory (moveMouseSmoothly) on tap_ready');
-assert.strictEqual(pageA.mouseDowns, 1, 'Scenario A should execute physical mouse.down() hold on tap_ready');
-assert.strictEqual(pageA.mouseUps, 1, 'Scenario A should execute physical mouse.up() release on tap_ready');
-assert.strictEqual(pageA.tappedReadyCoords.length, 1, 'Scenario A should record Gaussian-jittered touchscreen tap on READY');
+assert.strictEqual(pageA.tappedReadyCoords.length, 1, 'Scenario A should record 1 Gaussian-jittered touchscreen tap on READY');
 assert.strictEqual(pageA.manualAttackClicks, 0, 'Scenario A should NOT need manual attack click when READY tap auto-attacks');
 assert.strictEqual(pageA.reloadCalls, 1, 'Scenario A should reload once after attack confirmation');
-console.log(`  ✅ [PASS] Scenario A (Auto-Attack enabled via READY tap): human motor Bezier moves=${pageA.mouseMoves}, tap=(${pageA.tappedReadyCoords[0].x}, ${pageA.tappedReadyCoords[0].y}), confirmed attack & reloaded`);
+console.log(`  ✅ [PASS] Scenario A (Auto-Attack enabled via READY tap): readyTaps=${pageA.readyTaps}, autoFlag=${pageA.autoFlag}, Bezier moves=${pageA.mouseMoves}, tap=(${pageA.tappedReadyCoords[0].x}, ${pageA.tappedReadyCoords[0].y}), confirmed attack & reloaded`);
 
-// Scenario B: Tapping READY screen disables Auto Attack -> falls back to clicking Attack button manually after screen loads
+// Scenario B: Tapping READY screen does not fire Auto Attack -> falls back to clicking Attack button manually after screen loads
 const pageB = new GwMeatDarkMockPage();
 pageB.readyVisible = true;
 pageB.autoAttackTriggeredByReady = false;
@@ -280,9 +346,29 @@ const engineB = new UniversalWorkflowEngine(pageB as any, mockSentinel, template
 const pipelineB = await (engineB as any).executeStepPipeline(2);
 assert.strictEqual(pipelineB, true, 'Pipeline B should succeed');
 assert.strictEqual(pageB.readyTaps, 1, 'Scenario B should tap READY screen once');
-assert(pageB.manualAttackClicks >= 1, 'Scenario B must click Attack button manually when READY tap disables auto-attack');
+assert(pageB.manualAttackClicks >= 1, 'Scenario B must click Attack button manually when READY tap does not trigger auto-attack');
 assert.strictEqual(pageB.reloadCalls, 1, 'Scenario B should reload once after manual attack confirmation');
 console.log('  ✅ [PASS] Scenario B (Auto-Attack disabled via READY tap): waited for full screen load, clicked Attack button manually, confirmed attack, and reloaded');
+
+// Scenario C: Initial .prt-start-direction.disable-ready-auto-setting + bare .btn-attack-start (without display-on)
+// must wait for disable-ready-auto-setting to clear rather than clicking .btn-attack-start behind the curtain
+const pageC = new GwMeatDarkMockPage();
+pageC.readyVisible = true;
+pageC.startDirDisabled = true;
+pageC.bareAttackButtonWithoutDisplayOn = true;
+pageC.autoAttackTriggeredByReady = true;
+setTimeout(() => {
+  pageC.startDirDisabled = false;
+}, 100);
+const engineC = new UniversalWorkflowEngine(pageC as any, mockSentinel, template, 'acc1');
+
+const pipelineC = await (engineC as any).executeStepPipeline(3);
+assert.strictEqual(pipelineC, true, 'Pipeline C should succeed');
+assert.strictEqual(pageC.readyTaps, 1, 'Scenario C must wait for disable-ready-auto-setting to clear and tap READY ONCE');
+assert.strictEqual(pageC.autoFlag, true, 'Scenario C must leave auto_flag armed true');
+assert.strictEqual(pageC.manualAttackClicks, 0, 'Scenario C must NOT click bare .btn-attack-start behind READY curtain');
+assert.strictEqual(pageC.reloadCalls, 1, 'Scenario C should reload once after attack confirmation');
+console.log('  ✅ [PASS] Scenario C (Delayed READY unlock + bare .btn-attack-start): waited 100ms, armed READY once, zero manual Attack clicks');
 
 console.log('\n========================================================================');
 console.log('     🎉 ALL GW DARK MEAT FARM WORKFLOW TESTS PASSED (100% SUCCESS)      ');

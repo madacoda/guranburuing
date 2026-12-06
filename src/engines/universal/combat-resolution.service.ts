@@ -724,17 +724,27 @@ export class CombatResolutionService {
   public async waitForBattleToMount(timeoutMs = 15000): Promise<boolean> {
     const start = Date.now();
     const isTurbo = this.ctx.template?.speedProfile === 'turbo' || getSpeedProfile() === 'turbo';
+    const firstStepAction = this.ctx.template?.steps?.[0]?.code || this.ctx.template?.steps?.[0]?.action;
+    const isTapReadyFirstStep = firstStepAction === 'tap_ready';
     while (Date.now() - start < timeoutMs) {
       if (this.ctx.state.stopRequested) return false;
 
       try {
-        const check = await this.page.evaluate(() => {
+        const check = await this.page.evaluate((allowEarlyStartDirection: boolean) => {
           const hash = window.location.hash;
           const isCombat = /^#(raid(_multi|_semi)?|battle)\/\d+/.test(hash) || hash.includes('replicard/battle');
           const isResult = hash.includes('result');
           const stage = (window as any).stage;
           const gStatus = stage?.gGameStatus;
           const pJsn = stage?.pJsnData;
+
+          const startDirEl = document.querySelector('.cnt-raid .prt-start-direction, .prt-start-direction') as HTMLElement | null;
+          const prtReadyEl = document.querySelector('.cnt-raid .prt-ready, .prt-ready') as HTMLElement | null;
+          const getStyle = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle.bind(window) : null;
+          const hasStartDirection = Boolean(
+            (startDirEl && startDirEl.offsetParent !== null && (!getStyle || getStyle(startDirEl).display !== 'none')) ||
+            (prtReadyEl && prtReadyEl.offsetParent !== null && (!getStyle || getStyle(prtReadyEl).display !== 'none'))
+          );
 
           const rawBoss = gStatus?.boss?.param || pJsn?.boss?.param || stage?.gEnemyStatus?.param || stage?.gEnemyStatus;
           const bosses = Array.isArray(rawBoss)
@@ -759,7 +769,7 @@ export class CombatResolutionService {
             !atkEl.classList?.contains('display-off')
           );
 
-          if (isCombat && (hasHydratedStage || hasVisibleAtk)) return 'MOUNTED';
+          if (isCombat && ((allowEarlyStartDirection && hasStartDirection) || hasHydratedStage || hasVisibleAtk)) return 'MOUNTED';
           if (isResult) return 'MOUNTED';
 
           const modal = document.querySelector('.pop-usual, #pop, .prt-popup-body');
@@ -783,7 +793,7 @@ export class CombatResolutionService {
             }
           }
           return null;
-        });
+        }, isTapReadyFirstStep);
 
         if (check === 'MOUNTED') {
           await this.page.evaluate((targetFps: number) => {
@@ -793,14 +803,15 @@ export class CombatResolutionService {
               if (typeof cjs.Ticker.setInterval === 'function') cjs.Ticker.setInterval(1000 / targetFps);
             }
           }, config.TICKER_FPS).catch(() => null);
-          if (!isTurbo) await logNormalDelay(150, 0.1);
+          if (!isTurbo && !isTapReadyFirstStep) await logNormalDelay(150, 0.1);
           return true;
         }
         if (check === 'PENDING_MODAL') return false;
       } catch {}
-      const pollMs = sampleHumanDelayMs(isTurbo ? 65 : 110, 0.22, {
-        minMs: isTurbo ? 40 : 75,
-        maxMs: isTurbo ? 110 : 165
+      const fastPoll = isTurbo || isTapReadyFirstStep;
+      const pollMs = sampleHumanDelayMs(fastPoll ? 40 : 110, 0.22, {
+        minMs: fastPoll ? 25 : 75,
+        maxMs: fastPoll ? 60 : 165
       });
       await new Promise(r => setTimeout(r, pollMs));
     }
