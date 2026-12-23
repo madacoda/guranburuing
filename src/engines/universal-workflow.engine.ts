@@ -26,6 +26,7 @@ import {
   isGuildWarWorkflowTemplate
 } from '../types/workflow.types.js';
 import { AccountRegistry } from '../auth/account-registry.js';
+import { getAppliedBrowserProfile } from '../auth/browser-profile.js';
 import { FinderSlotConfiguratorService } from '../services/navigation/index.js';
 import { HexaV2CombatService } from '../services/combat/hexa-v2-combat.service.js';
 
@@ -141,12 +142,13 @@ export class UniversalWorkflowEngine {
       finderSlotConfigurator: this.finderSlotConfigurator
     });
 
-    this.routineExecution = new RoutineExecutionService(this.ctx, {
-      executeSingleStep: (s, num, runNum) => this.executeSingleStep(s, num, runNum)
-    });
-
     this.stepMonitor = new StepExecutionMonitorService(this.ctx);
     this.stepMonitor.initializeTelemetryState();
+
+    this.routineExecution = new RoutineExecutionService(this.ctx, {
+      executeSingleStep: (s, num, runNum) => this.executeSingleStep(s, num, runNum),
+      stepMonitor: this.stepMonitor
+    });
 
     this.combatExecution = new CombatExecutionService(this.ctx, {
       combatResolution: this.combatResolution,
@@ -247,13 +249,8 @@ export class UniversalWorkflowEngine {
 
   public async ensureViewportAndMobile(): Promise<void> {
     try {
-      await this.page.setViewport({
-        width: config.VIEWPORT_WIDTH || 360,
-        height: config.VIEWPORT_HEIGHT || 720,
-        isMobile: true,
-        hasTouch: true,
-        deviceScaleFactor: 1
-      });
+      const profile = getAppliedBrowserProfile(this.page);
+      await this.page.setViewport(profile.viewport);
     } catch {
       // In mock tests or disconnected pages
     }
@@ -1015,7 +1012,7 @@ export class UniversalWorkflowEngine {
       actionCode === 'repeat' ||
       actionCode === 'loop_while' ||
       actionCode === 'loop_until' ||
-      actionCode === 'do_until_finish';
+      (actionCode === 'do_until_finish' && Boolean(step.subSteps && step.subSteps.length > 0));
 
     const ok = await this.executeSingleStepInternal(step, stepNum, runNumber);
 

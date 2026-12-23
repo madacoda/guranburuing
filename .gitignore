@@ -78,3 +78,7 @@ desktop.ini
 *.swp
 *.swo
 *~
+
+# Dedicated Shopee Module Local Data & Browser Profile
+shopee/data/
+shopee/.profile/

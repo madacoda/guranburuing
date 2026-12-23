@@ -389,6 +389,42 @@ export const COMMAND_WHITELIST: Record<string, CommandPreset> = {
     defaultArgs: ['acc1', 'farewell-to-idolatry-im'],
     description: 'A Farewell to Idolatry - Impossible (Undying Icon of Heroism, Dark solo raid)'
   },
+  'exo-sagittarius-120': {
+    key: 'exo-sagittarius-120',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'exo-sagittarius-120'],
+    description: 'Exo Sagittarius Crucible - Lvl 120 (Fire gb-pbhl burst, 50 AP solo)'
+  },
+  'exo-sagittarius': {
+    key: 'exo-sagittarius',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'exo-sagittarius-120'],
+    description: 'Exo Sagittarius Crucible - Lvl 120 (Fire gb-pbhl burst, 50 AP solo)'
+  },
+  'exo-sagi': {
+    key: 'exo-sagi',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'exo-sagittarius-120'],
+    description: 'Exo Sagittarius Crucible - Lvl 120 (Fire gb-pbhl burst, 50 AP solo)'
+  },
+  'exo-sagittarius-155': {
+    key: 'exo-sagittarius-155',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'exo-sagittarius-155'],
+    description: 'Exo Sagittarius Crucible - Lvl 155 (3T Fire Yatima+Sun+Alanaan burst, 319.8M HP)'
+  },
+  'exo-sagi:155': {
+    key: 'exo-sagi:155',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'exo-sagittarius-155'],
+    description: 'Exo Sagittarius Crucible - Lvl 155 (3T Fire Yatima+Sun+Alanaan burst, 319.8M HP)'
+  },
+  'exo-sagi-155': {
+    key: 'exo-sagi-155',
+    script: 'src/cli/run-workflow.ts',
+    defaultArgs: ['acc1', 'exo-sagittarius-155'],
+    description: 'Exo Sagittarius Crucible - Lvl 155 (3T Fire Yatima+Sun+Alanaan burst, 319.8M HP)'
+  },
   'workflow': {
     key: 'workflow',
     script: 'src/cli/run-workflow.ts',

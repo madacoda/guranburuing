@@ -111,6 +111,14 @@ const ConfigSchema = z.object({
   AUTO_MUTE_GAME: z.preprocess((val) => val === undefined ? isProdEnv : (val === 'true' || val === true || val === '1'), z.boolean()).default(isProdEnv),
   VIEWPORT_WIDTH: z.coerce.number().default(isProdEnv ? 360 : 480),
   VIEWPORT_HEIGHT: z.coerce.number().default(isProdEnv ? 720 : 960),
+  BROWSER_PROFILE: z.preprocess((val) => {
+    const raw = (typeof val === 'string' ? val : '').trim().toLowerCase();
+    if (!raw) return 'chrome-pc';
+    if (['s24-ultra', 's24_ultra', 's24ultra', 'samsung-s24-ultra', 'galaxy-s24-ultra', 's24u', 's24', 'samsung', 'sm-s928b', 'mobile', 'phone', 'android'].includes(raw)) {
+      return 's24-ultra';
+    }
+    return 'chrome-pc';
+  }, z.enum(['chrome-pc', 's24-ultra'])).default('chrome-pc'),
   V8_MAX_OLD_SPACE: z.coerce.number().default(detectedHardware.v8MaxOldSpaceMb),
   DISK_CACHE_SIZE: z.coerce.number().default(detectedHardware.diskCacheBytes),
   USE_RUST_CDP_ENGINE: z.preprocess((val) => val === undefined ? true : (val === 'true' || val === true || val === '1'), z.boolean()).default(true),
@@ -159,6 +167,7 @@ const rawParsed = ConfigSchema.parse({
   AUTO_MUTE_GAME: process.env.AUTO_MUTE_GAME,
   VIEWPORT_WIDTH: process.env.VIEWPORT_WIDTH,
   VIEWPORT_HEIGHT: process.env.VIEWPORT_HEIGHT,
+  BROWSER_PROFILE: process.env.BROWSER_PROFILE || process.env.USER_AGENT_PROFILE,
   V8_MAX_OLD_SPACE: process.env.V8_MAX_OLD_SPACE,
   DISK_CACHE_SIZE: process.env.DISK_CACHE_SIZE,
   USE_RUST_CDP_ENGINE: process.env.USE_RUST_CDP_ENGINE,

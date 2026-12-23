@@ -1,5 +1,6 @@
 // src/engines/gw-meat-light.engine.ts
 import { Page } from 'puppeteer-core';
+import { getAppliedBrowserProfile } from '../auth/browser-profile.js';
 import fs from 'fs';
 import path from 'path';
 import { SentinelWatchdog } from '../sentinel-watchdog.js';
@@ -48,14 +49,9 @@ export class GwMeatLightEngine {
    */
   public async ensureViewportAndMobile(): Promise<void> {
     try {
-      await this.page.setViewport({
-        width: 480,
-        height: 960,
-        deviceScaleFactor: 1,
-        isMobile: true,
-        hasTouch: true
-      });
-      console.log('[GwMeatLight] Mobile viewport normalized (480x960, Touch enabled).');
+      const profile = getAppliedBrowserProfile(this.page);
+      await this.page.setViewport(profile.viewport);
+      console.log(`[GwMeatLight] Viewport normalized (${profile.id}: ${profile.viewport.width}x${profile.viewport.height}, mobile=${profile.viewport.isMobile}).`);
     } catch (err: any) {
       console.warn('[GwMeatLight] Notice setting viewport:', err.message);
     }

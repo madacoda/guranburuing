@@ -1,0 +1,364 @@
+{
+  "name": "Exo Sagittarius Crucible - Lvl 180",
+  "description": "Optimized 7-turn Fire Onmyoji (Higurashi Lv230 Transcended + Ultima Blade [Katana] + Active Lord of Flames + 2x Overrider) + Percival + Sandira + Zeta + Versusia/Beelzebub/Triple Zero/Michael CA rerun for Exo Sagittarius Lvl 180 (#event/godslayer, quest 903831/3, 471.5M HP, 50 AP). T1 Sandira S2 + Zeta S1/S2/S3 -> T2 Mist + Talisman + Mizuchi + Sandira S1 + Percy S1 (-66.8M 5-chain) -> T3 Fast 5-Chain CA (-62.2M) -> T4 Percy S2 Grovel + Michael (+30% Bar) -> T5 Immortal 6-Chain Cross-50% (Sandira S3 100% DMG Immunity + Celestial Genesis + Beelzebub Boreas + Fatal Chain) -> T6 Nuclear Push (Mizuchi + Triple Zero + Attack = -102.9M!) -> T7 Overkill Kill (Mist + Zeta S2/S3 + Percy S3 + Attack = -110.8M+) -> Confirm Result.",
+  "mode": "combat",
+  "questUrl": "https://game.granbluefantasy.jp/#quest/supporter/903831/3",
+  "stageUrl": "https://game.granbluefantasy.jp/#event/godslayer",
+  "questId": "903831",
+  "targetEnemy": "Exo Sagittarius",
+  "element": "Fire",
+  "isSolo": true,
+  "deckPriority": 11,
+  "supporterPriority": [
+    "Agni"
+  ],
+  "chargeAttack": "on",
+  "humanMotor": true,
+  "stopOnCaptcha": true,
+  "autoElixir": true,
+  "autoBerry": false,
+  "defaultRuns": 500,
+  "speedProfile": "turbo",
+  "steps": [
+    {
+      "code": "wait_element",
+      "name": "Wait for Combat Loading & Buttons Interactable",
+      "target": ".btn-attack-start",
+      "timeoutMs": 8000
+    },
+    {
+      "code": "skill",
+      "name": "T1 C3S2 - Sandira Free Rein + (Team Fire ATK + TA)",
+      "character": 3,
+      "skill": 2,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C4S1 - Zeta Furious Resonance + (Crimson Will + Uplift)",
+      "character": 4,
+      "skill": 1,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C4S2 - Zeta Roar of a Thousand Flames + (6-Hit Nuke)",
+      "character": 4,
+      "skill": 2,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C4S3 - Zeta Arvess Fugue (Fermare + Assassin)",
+      "character": 4,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "attack",
+      "name": "T1 Execute Turn 1 Attack",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T1 Reload F5 (Turn 1 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T1"
+    },
+    {
+      "code": "wait",
+      "name": "T2 Post-T1 Lockout Settle",
+      "ms": 2500
+    },
+    {
+      "code": "skill",
+      "name": "T2 C1S2 - Miserable Mist (-25% ATK/DEF)",
+      "character": 1,
+      "skill": 2,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C1S1 - Sealing Talisman (Seals + Debuffs)",
+      "character": 1,
+      "skill": 1,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C1S3 - Shikigami: Mizuchi (Debuffs + Nuke)",
+      "character": 1,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C3S1 - Sandira Start with the Horse + (Debuffs + Dispel)",
+      "character": 3,
+      "skill": 1,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C2S1 - Percival Roter Wirbel + (Singed + MA Down)",
+      "character": 2,
+      "skill": 1,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "attack",
+      "name": "T2 Execute Turn 2 Attack (-66M 5-Chain Higurashi Lv230)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T2 Reload F5 (Turn 2 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T2"
+    },
+    {
+      "code": "wait",
+      "name": "T3 Post-T2 5-Chain Lockout Settle",
+      "ms": 4800
+    },
+    {
+      "code": "attack",
+      "name": "T3 Execute Turn 3 Fast 5-Chain CA Attack (-62M)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T3 Reload F5 (Turn 3 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T3"
+    },
+    {
+      "code": "wait",
+      "name": "T4 Post-T3 5-Chain Lockout Settle",
+      "ms": 4500
+    },
+    {
+      "code": "skill",
+      "name": "T4 C2S2 - Percival Regieren + (Grovel 0 DMG vs Astro Telos + Petrify)",
+      "character": 2,
+      "skill": 2,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "summon",
+      "name": "T4 Summon Slot 4 - Michael (+30% Charge Bar + Delay)",
+      "slot": 4,
+      "ensureCast": true,
+      "waitForNetwork": "summon_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T4 Reload F5 (Cancel Michael Animation)"
+    },
+    {
+      "code": "attack",
+      "name": "T4 Execute Turn 4 Attack (Grovel + Michael Setup)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T4 Reload F5 (Turn 4 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T4"
+    },
+    {
+      "code": "wait",
+      "name": "T5 Post-T4 Lockout Settle",
+      "ms": 2500
+    },
+    {
+      "code": "skill",
+      "name": "T5 C3S3 - Sandira Unbreakable Stampede (100% DMG Immunity vs Crotus + 100% FC)",
+      "character": 3,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T5 C1S4 - Onmyoji Celestial Genesis (MC 100% Double CA + Seals)",
+      "character": 1,
+      "skill": 4,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "summon",
+      "name": "T5 Summon Slot 2 - Beelzebub (3x Dispel + -50% DEF + Boreas)",
+      "slot": 2,
+      "ensureCast": true,
+      "waitForNetwork": "summon_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T5 Reload F5 (Cancel Beelzebub Animation)"
+    },
+    {
+      "code": "fatal_chain",
+      "name": "T5 Activate Fatal Chain",
+      "optional": true
+    },
+    {
+      "code": "attack",
+      "name": "T5 Execute Turn 5 Immortal 6-Chain Attack (Crosses 50% at 100% HP)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T5 Reload F5 (Turn 5 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T5"
+    },
+    {
+      "code": "wait",
+      "name": "T6 Post-T5 6-Chain Lockout Settle",
+      "ms": 4500
+    },
+    {
+      "code": "skill",
+      "name": "T6 C1S3 - Shikigami: Mizuchi (Lockout Absorb + Genesis Reset Nuke)",
+      "character": 1,
+      "skill": 3,
+      "optional": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "summon",
+      "name": "T6 Summon Slot 3 - Triple Zero (-15M Nuke + Charge Bar)",
+      "slot": 3,
+      "ensureCast": true,
+      "waitForNetwork": "summon_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T6 Reload F5 (Cancel Triple Zero Animation)"
+    },
+    {
+      "code": "attack",
+      "name": "T6 Execute Turn 6 Nuclear Push (-102M!)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T6 Reload F5 (Turn 6 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T6"
+    },
+    {
+      "code": "wait",
+      "name": "T7 Post-T6 CA Lockout Settle",
+      "ms": 3800
+    },
+    {
+      "code": "skill",
+      "name": "T7 C1S2 - Miserable Mist (Post-50% ATK/DEF Down)",
+      "character": 1,
+      "skill": 2,
+      "optional": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T7 C4S2 - Zeta S2 (6-Hit Nuke)",
+      "character": 4,
+      "skill": 2,
+      "optional": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T7 C4S3 - Zeta S3 (Arvess Fugue Assassin)",
+      "character": 4,
+      "skill": 3,
+      "optional": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T7 C2S3 - Percival Koenig Dekret (7-Turn Kill Setup)",
+      "character": 2,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T7 Reload F5 (Cancel Percival S3 Animation)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated by Percival S3"
+    },
+    {
+      "code": "attack",
+      "name": "T7 Execute Turn 7 Overkill Attack",
+      "optional": true,
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T7 Reload F5 (Turn 7 Animation Cancel)",
+      "optional": true
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T7"
+    },
+    {
+      "code": "wait",
+      "name": "T8 Safety Fallback Lockout Settle",
+      "ms": 3500,
+      "optional": true
+    },
+    {
+      "code": "attack",
+      "name": "T8 Execute Turn 8 Safety Fallback Attack",
+      "optional": true,
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T8 Reload F5 (Turn 8 Animation Cancel)",
+      "optional": true
+    },
+    {
+      "code": "confirm_result",
+      "name": "Confirm Battle Result & Rerun"
+    }
+  ]
+}

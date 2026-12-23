@@ -7,14 +7,28 @@ import { WorkflowStep } from '../../types/workflow.types.js';
 import { ProSkipEngine } from '../pro-skip.engine.js';
 import { FateEngine } from '../fate.engine.js';
 import { StorySceneSkipService } from '../../services/navigation/story-scene-skip.service.js';
+import type { StepExecutionMonitorService } from './step-execution-monitor.service.js';
 import {
   humanizedClick,
   humanReactionDelay,
   logNormalDelay
 } from '../../human-motor.js';
 
+export type ProSkipCycleStatus = 'done' | 'more_remaining' | 'failed' | 'stopped';
+
+export interface ProSkipCycleResult {
+  status: ProSkipCycleStatus;
+  clearedNow: boolean;
+  networkConfirmed: boolean;
+  remainingBefore: number | null;
+  remainingAfter: number | null;
+  maxLimitedCount: number | null;
+  reason: string;
+}
+
 export interface RoutineExecutionDependencies {
   executeSingleStep?: (step: WorkflowStep, stepNum: number, runNumber: number) => Promise<boolean>;
+  stepMonitor?: StepExecutionMonitorService;
 }
 
 export class RoutineExecutionService {
@@ -471,13 +485,35 @@ export class RoutineExecutionService {
 
   /**
    * Automated Pro Skip execution targeting specific catalog item or selector.
+   * Returns true only when the daily skip is verified done (cleared to 0, already cleared, locked, or missing).
    */
   public async executeAutomatedProSkip(task: any, selector?: string): Promise<boolean> {
+    const res = await this.executeAutomatedProSkipCycle(task, selector);
+    return res.status === 'done';
+  }
+
+  /**
+   * Executes a single Pro Skip attempt targeting a specific catalog item or selector,
+   * tracking remaining campaign attempts and strictly verifying API/hash completion.
+   */
+  public async executeAutomatedProSkipCycle(task: any, selector?: string): Promise<ProSkipCycleResult> {
     const qId = task?.questId;
     const chId = task?.chapterId;
     const proChId = task?.proChapterId;
     const qName = task?.name || qId || 'Pro Skip';
     console.log(`[Workflow] ⚡ Checking Pro Skip: "${qName}"...`);
+
+    if (this.ctx.state.stopRequested) {
+      return {
+        status: 'stopped',
+        clearedNow: false,
+        networkConfirmed: false,
+        remainingBefore: null,
+        remainingAfter: null,
+        maxLimitedCount: null,
+        reason: 'stop_requested'
+      };
+    }
 
     const currentUrl = this.page.url();
     const isQuestExtra = currentUrl.includes('#quest/extra');
@@ -487,7 +523,15 @@ export class RoutineExecutionService {
       const modalReady = await this.ensureProListModalOpen();
       if (!modalReady) {
         console.warn(`[Workflow] Could not open Pro Quest List modal on #quest/extra`);
-        return false;
+        return {
+          status: 'failed',
+          clearedNow: false,
+          networkConfirmed: false,
+          remainingBefore: null,
+          remainingAfter: null,
+          maxLimitedCount: null,
+          reason: 'pro_list_modal_open_failed'
+        };
       }
 
       // 2. Find quest banner across all stages/tabs (normal, high, extra) and trigger skip click
@@ -568,13 +612,17 @@ export class RoutineExecutionService {
         }
 
         if (!matchedBanner) {
-          return { found: false, isLocked: false, isCleared: false, clicked: false };
+          return { found: false, isLocked: false, isCleared: false, clicked: false, limitedCount: null as number | null, maxLimitedCount: null as number | null };
         }
 
         const btn = matchedBanner.querySelector('.btn-set-quest') as HTMLElement | null;
         const rawQuestName = (matchedBanner.querySelector('.txt-quest-name')?.textContent || '').trim();
         const hasMask = matchedBanner.classList.contains('onm-mask') || !!matchedBanner.querySelector('.ico-cleared, .prt-cleared');
-        const limited = btn?.getAttribute('data-limited_count');
+        const limitedRaw = btn?.getAttribute('data-limited_count') ?? null;
+        const maxLimitedRaw = btn?.getAttribute('data-max-limited-count') ?? null;
+        const limitedCount = limitedRaw !== null && limitedRaw !== '' && /^\d+$/.test(limitedRaw) ? parseInt(limitedRaw, 10) : null;
+        const maxLimitedCount = maxLimitedRaw !== null && maxLimitedRaw !== '' && /^\d+$/.test(maxLimitedRaw) ? parseInt(maxLimitedRaw, 10) : null;
+        const limited = limitedRaw;
         const hasDisable = !!btn?.classList.contains('disable');
         const hasError = !!btn?.classList.contains('has-error');
         const hasNotEnough = !!btn?.classList.contains('not-enough');
@@ -612,142 +660,366 @@ export class RoutineExecutionService {
           found: true,
           isLocked,
           isCleared,
-          clicked
+          clicked,
+          limitedCount,
+          maxLimitedCount
         };
       }, qId, chId, qName, proChId);
 
       if (!itemState.found) {
         console.warn(`[Workflow] ⚠️ Quest "${qName}" (ID: ${qId}) not found in Pro Quest List modal.`);
-        return true;
+        return {
+          status: 'done',
+          clearedNow: false,
+          networkConfirmed: false,
+          remainingBefore: null,
+          remainingAfter: null,
+          maxLimitedCount: null,
+          reason: 'not_found'
+        };
       }
 
       if (itemState.isCleared) {
-        console.log(`[Workflow] ✅ "${qName}" is already cleared today.`);
-        return true;
+        console.log(`[Workflow] ✅ "${qName}" is already cleared today (daily limit reached).`);
+        return {
+          status: 'done',
+          clearedNow: false,
+          networkConfirmed: false,
+          remainingBefore: 0,
+          remainingAfter: 0,
+          maxLimitedCount: itemState.maxLimitedCount,
+          reason: 'already_cleared'
+        };
       }
 
       if (itemState.isLocked) {
         console.warn(`[Workflow] ⚠️ "${qName}" is locked or prerequisites/attempts not met today. Skipping...`);
-        return true;
+        return {
+          status: 'done',
+          clearedNow: false,
+          networkConfirmed: false,
+          remainingBefore: itemState.limitedCount,
+          remainingAfter: itemState.limitedCount,
+          maxLimitedCount: itemState.maxLimitedCount,
+          reason: 'locked_or_prerequisites_unmet'
+        };
       }
 
       if (!itemState.clicked) {
         console.warn(`[Workflow] Quest button for "${qName}" was not clickable. Skipping...`);
-        return true;
+        return {
+          status: 'failed',
+          clearedNow: false,
+          networkConfirmed: false,
+          remainingBefore: itemState.limitedCount,
+          remainingAfter: itemState.limitedCount,
+          maxLimitedCount: itemState.maxLimitedCount,
+          reason: 'button_not_clickable'
+        };
+      }
+
+      if (itemState.limitedCount !== null) {
+        console.log(
+          `[Workflow] ⚡ "${qName}" has ${itemState.limitedCount}${itemState.maxLimitedCount !== null ? `/${itemState.maxLimitedCount}` : ''} attempt(s) remaining.`
+        );
       }
 
       await this.ctx.sentinel.assertSafe();
 
-      // 3. Strictly await Phase 1 confirmation modal (.pop-pro-quest-skip) — NEVER match .pop-pro-quest-list .btn-usual-ok.bulk!
-      const skipModalSelector = '.pop-pro-quest-skip.pop-show .btn-usual-ok, .pop-pro-quest-skip .btn-usual-ok';
-      const confirmOk = await this.page.waitForSelector(skipModalSelector, { visible: true, timeout: 6000 }).catch(() => null);
+      let skipApiConfirmed = false;
+      let skipApiError: string | null = null;
+      let skipRaidId = '';
+      const hasResponseEvents = typeof this.page.on === 'function' && typeof this.page.off === 'function';
+      const skipEndpointRegex = /\/rest\/quest\/questskip\/skip(?:$|\?)/;
 
-      if (!confirmOk) {
-        console.warn(`[Workflow] ⚠️ Pro Skip confirmation dialog (.pop-pro-quest-skip) did not appear for "${qName}".`);
-        await this.closeProListModalIfOpen();
-        return false;
-      }
-
-      // Inspect .pop-pro-quest-skip for insufficient treasure or disabled state before clicking OK
-      const skipDialogState = await this.page.evaluate(() => {
-        const modal = document.querySelector('.pop-pro-quest-skip') as HTMLElement | null;
-        if (!modal) return { canSkip: false, reason: 'modal_missing' };
-        const okBtn = modal.querySelector('.btn-usual-ok') as HTMLElement | null;
-        const skipToggle = modal.querySelector('.btn-select-skip') as HTMLElement | null;
-        const bodyText = (modal.innerText || '').trim();
-
-        const notEnoughTreasure =
-          bodyText.includes('Not enough treasure') ||
-          bodyText.includes('トレジャーが不足') ||
-          !!modal.querySelector('.txt-pro-quest-skip.txt-notice');
-        const okDisabled =
-          !okBtn ||
-          okBtn.classList.contains('disabled') ||
-          okBtn.classList.contains('disable') ||
-          (skipToggle && skipToggle.classList.contains('disable'));
-
-        if (notEnoughTreasure || okDisabled) {
-          return { canSkip: false, reason: notEnoughTreasure ? 'not_enough_treasure' : 'ok_button_disabled' };
-        }
-
-        const $ = (window as any).$ || (window as any).Zepto;
-        if ($) $(okBtn).trigger('tap');
-        else okBtn.click();
-        return { canSkip: true, reason: 'confirmed' };
-      }).catch(() => ({ canSkip: false, reason: 'eval_error' }));
-
-      if (!skipDialogState.canSkip) {
-        console.warn(`[Workflow] ⚠️ "${qName}" cannot be skipped (${skipDialogState.reason}). Closing modal and skipping...`);
-        await this.closeProListModalIfOpen();
-        return true;
-      }
-
-      console.log(`[Workflow] Confirmed skip dialog for "${qName}". Awaiting AP check / supporter screen...`);
-
-      // 4. Reactive loop: handle .pop-stamina (AP recovery) -> .pop-result -> #quest/supporter (.se-quest-start)
-      const tPhase2Start = Date.now();
-      let supporterStartClicked = false;
-      while (Date.now() - tPhase2Start < 12000) {
-        await this.ctx.sentinel.assertSafe();
-
-        // Check if we already reached result screen
-        const onResult = await this.page.evaluate(() => {
-          return window.location.hash.includes('result_pro_quest_skip') ||
-                 !!document.querySelector('.pop-exp, .prt-result-head');
-        }).catch(() => false);
-        if (onResult) break;
-
-        // Check if AP recovery modal (.pop-stamina or .btn-use-item) mounted
-        const apRecovered = await this.handleApRecoveryModal();
-        if (apRecovered) {
-          continue;
-        }
-
-        // Check if final start button on supporter screen (.se-quest-start) is visible
-        const clickedStart = await this.page.evaluate(() => {
-          const startBtn = document.querySelector(
-            '.btn-usual-ok.se-quest-start, .se-quest-start, .btn-usual-ok[data-type-id="28"]'
-          ) as HTMLElement | null;
-          if (startBtn && startBtn.offsetParent !== null && window.getComputedStyle(startBtn).display !== 'none') {
-            const $ = (window as any).$ || (window as any).Zepto;
-            if ($) $(startBtn).trigger('tap');
-            else startBtn.click();
-            return true;
+      const responseHandler = async (res: any) => {
+        try {
+          const url = typeof res?.url === 'function' ? String(res.url()) : '';
+          if (!skipEndpointRegex.test(url)) return;
+          const body = typeof res?.json === 'function' ? await res.json().catch(() => null) : null;
+          if (body && (body.result === true || body.raid_id)) {
+            skipApiConfirmed = true;
+            if (body.raid_id) skipRaidId = String(body.raid_id);
+          } else if (body && body.result === false) {
+            skipApiError = String(body.body || body.title || body.error || 'skip_api_returned_false');
           }
-          return false;
-        }).catch(() => false);
+        } catch {
+          // Ignore malformed/aborted response bodies
+        }
+      };
 
-        if (clickedStart) {
-          console.log(`[Workflow] Confirming final skip start on supporter screen (.se-quest-start)...`);
-          supporterStartClicked = true;
-          break;
+      if (hasResponseEvents) {
+        this.page.on('response', responseHandler);
+      }
+
+      try {
+        // 3. Strictly await Phase 1 confirmation modal (.pop-pro-quest-skip) — NEVER match .pop-pro-quest-list .btn-usual-ok.bulk!
+        const skipModalSelector = '.pop-pro-quest-skip.pop-show .btn-usual-ok, .pop-pro-quest-skip .btn-usual-ok';
+        const confirmOk = await this.page.waitForSelector(skipModalSelector, { visible: true, timeout: 6000 }).catch(() => null);
+
+        if (!confirmOk) {
+          console.warn(`[Workflow] ⚠️ Pro Skip confirmation dialog (.pop-pro-quest-skip) did not appear for "${qName}".`);
+          await this.closeProListModalIfOpen();
+          return {
+            status: 'failed',
+            clearedNow: false,
+            networkConfirmed: false,
+            remainingBefore: itemState.limitedCount,
+            remainingAfter: itemState.limitedCount,
+            maxLimitedCount: itemState.maxLimitedCount,
+            reason: 'confirm_dialog_missing'
+          };
         }
 
-        await new Promise(r => setTimeout(r, 200));
+        // Inspect .pop-pro-quest-skip for insufficient treasure or disabled state before clicking OK
+        const skipDialogState = await this.page.evaluate(() => {
+          const modal = document.querySelector('.pop-pro-quest-skip') as HTMLElement | null;
+          if (!modal) return { canSkip: false, reason: 'modal_missing' };
+          const okBtn = modal.querySelector('.btn-usual-ok') as HTMLElement | null;
+          const skipToggle = modal.querySelector('.btn-select-skip') as HTMLElement | null;
+          const bodyText = (modal.innerText || '').trim();
+
+          const notEnoughTreasure =
+            bodyText.includes('Not enough treasure') ||
+            bodyText.includes('トレジャーが不足') ||
+            !!modal.querySelector('.txt-pro-quest-skip.txt-notice');
+          const okDisabled =
+            !okBtn ||
+            okBtn.classList.contains('disabled') ||
+            okBtn.classList.contains('disable') ||
+            (skipToggle && skipToggle.classList.contains('disable'));
+
+          if (notEnoughTreasure || okDisabled) {
+            return { canSkip: false, reason: notEnoughTreasure ? 'not_enough_treasure' : 'ok_button_disabled' };
+          }
+
+          const $ = (window as any).$ || (window as any).Zepto;
+          if ($) $(okBtn).trigger('tap');
+          else okBtn.click();
+          return { canSkip: true, reason: 'confirmed' };
+        }).catch(() => ({ canSkip: false, reason: 'eval_error' }));
+
+        if (!skipDialogState.canSkip) {
+          console.warn(`[Workflow] ⚠️ "${qName}" cannot be skipped (${skipDialogState.reason}). Closing modal and skipping...`);
+          await this.closeProListModalIfOpen();
+          return {
+            status: 'done',
+            clearedNow: false,
+            networkConfirmed: false,
+            remainingBefore: itemState.limitedCount,
+            remainingAfter: itemState.limitedCount,
+            maxLimitedCount: itemState.maxLimitedCount,
+            reason: skipDialogState.reason
+          };
+        }
+
+        console.log(`[Workflow] Confirmed skip dialog for "${qName}". Awaiting AP check / supporter screen...`);
+
+        // 4. Unified Phase 2 reactive loop: AP recovery (before or after start), secondary confirms,
+        //    error popups, supporter readiness + coordinate tap, and strict API/hash result confirmation.
+        const tPhase2Start = Date.now();
+        const hardCapMs = 30000;
+        let deadline = tPhase2Start + 20000;
+        let lastStartClickTs = 0;
+        let resultConfirmed = false;
+
+        while (Date.now() < deadline) {
+          if (this.ctx.state.stopRequested) {
+            return {
+              status: 'stopped',
+              clearedNow: false,
+              networkConfirmed: false,
+              remainingBefore: itemState.limitedCount,
+              remainingAfter: itemState.limitedCount,
+              maxLimitedCount: itemState.maxLimitedCount,
+              reason: 'stop_requested'
+            };
+          }
+
+          await this.ctx.sentinel.assertSafe();
+
+          // Check API confirmation or result hash navigation
+          const onResultHash = await this.page.evaluate(() => {
+            return (window.location.hash || '').includes('result_pro_quest_skip');
+          }).catch(() => false);
+
+          if (skipApiConfirmed || onResultHash) {
+            resultConfirmed = true;
+            break;
+          }
+
+          // Check API error or visible fatal error modal
+          const modalError = await this.page.evaluate(() => {
+            const errEl = document.querySelector(
+              '.pop-fail-start.pop-show, .pop-fail-other.pop-show, .pop-fail-maxap.pop-show, .common-pop-error.pop-show'
+            ) as HTMLElement | null;
+            if (!errEl) return null;
+            const style = window.getComputedStyle(errEl);
+            if (errEl.offsetParent === null || style.display === 'none' || style.visibility === 'hidden') return null;
+            return (errEl.innerText || errEl.textContent || 'error_modal').trim().replace(/\s+/g, ' ').slice(0, 160);
+          }).catch(() => null);
+
+          if (skipApiError || modalError) {
+            const errMsg = skipApiError || modalError || 'unknown_error';
+            console.warn(`[Workflow] ❌ "${qName}" Pro Skip blocked by game error: ${errMsg}`);
+            await this.handleDismissPopups();
+            await this.closeProListModalIfOpen();
+            await this.navigateIfNeeded('https://game.granbluefantasy.jp/#quest/extra');
+            return {
+              status: 'failed',
+              clearedNow: false,
+              networkConfirmed: false,
+              remainingBefore: itemState.limitedCount,
+              remainingAfter: itemState.limitedCount,
+              maxLimitedCount: itemState.maxLimitedCount,
+              reason: errMsg
+            };
+          }
+
+          // Handle AP recovery modal (.pop-stamina or .btn-use-item) before or after .se-quest-start
+          const apRecovered = await this.handleApRecoveryModal();
+          if (apRecovered) {
+            lastStartClickTs = 0;
+            deadline = Math.min(tPhase2Start + hardCapMs, Math.max(deadline, Date.now() + 12000));
+            continue;
+          }
+
+          // Handle secondary confirmation modals if mounted
+          const confirmedSecondary = await this.page.evaluate(() => {
+            const btn = document.querySelector(
+              '.pop-confirm-givendamage-reduction.pop-show .btn-usual-ok, .pop-confirm-givendamage-reduction-multi.pop-show .btn-usual-ok, .pop-last-confirm.pop-show .btn-usual-ok'
+            ) as HTMLElement | null;
+            if (!btn || btn.offsetParent === null) return false;
+            const style = window.getComputedStyle(btn);
+            if (style.display === 'none' || style.visibility === 'hidden') return false;
+            const $ = (window as any).$ || (window as any).Zepto;
+            if ($) $(btn).trigger('tap');
+            else btn.click();
+            return true;
+          }).catch(() => false);
+          if (confirmedSecondary) {
+            deadline = Math.min(tPhase2Start + hardCapMs, Math.max(deadline, Date.now() + 12000));
+            await new Promise(r => setTimeout(r, 200));
+            continue;
+          }
+
+          // Tap supporter start button (.se-quest-start) when fully ready, with in-bounds tap coordinates
+          if (Date.now() - lastStartClickTs >= 2500) {
+            const clickedStart = await this.page.evaluate(() => {
+              const startBtn = document.querySelector(
+                '.pop-deck.supporter .btn-usual-ok.se-quest-start, .btn-usual-ok.se-quest-start, .se-quest-start, .btn-usual-ok[data-type-id="28"]'
+              ) as HTMLElement | null;
+              if (!startBtn || startBtn.offsetParent === null) return false;
+              const style = window.getComputedStyle(startBtn);
+              if (style.display === 'none' || style.visibility === 'hidden') return false;
+              if (startBtn.classList.contains('disable') || startBtn.classList.contains('disabled')) return false;
+
+              const rect = startBtn.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return false;
+
+              const loading = document.querySelector('#loading') as HTMLElement | null;
+              const ready = document.querySelector('#ready') as HTMLElement | null;
+              if (loading && window.getComputedStyle(loading).display !== 'none') return false;
+              if (ready && window.getComputedStyle(ready).display !== 'none') return false;
+
+              const v = (window as any).Game?.view;
+              if (v && (v.exe_flg || v.isRequested)) return false;
+
+              const popDeck = document.querySelector('.pop-deck');
+              if (popDeck && !popDeck.querySelector('.flex-active-slide[data-deck-id]')) return false;
+
+              const cx = rect.left + rect.width * (0.35 + Math.random() * 0.3);
+              const cy = rect.top + rect.height * (0.35 + Math.random() * 0.3);
+
+              const $ = (window as any).$ || (window as any).Zepto;
+              if ($ && typeof $.Event === 'function') {
+                $(startBtn).trigger($.Event('tap', { x: cx, y: cy }));
+              } else if ($) {
+                $(startBtn).trigger('tap');
+              } else {
+                startBtn.click();
+              }
+              return true;
+            }).catch(() => false);
+
+            if (clickedStart) {
+              lastStartClickTs = Date.now();
+              deadline = Math.min(tPhase2Start + hardCapMs, Math.max(deadline, Date.now() + 12000));
+              console.log(`[Workflow] Confirming final skip start on supporter screen (.se-quest-start)...`);
+            }
+          }
+
+          await new Promise(r => setTimeout(r, 200));
+        }
+
+        // 5. Strict Post-Loop Result Verification (Zero Fake Clears)
+        if (!resultConfirmed) {
+          const finalCheck = await this.page.evaluate(() => {
+            return (window.location.hash || '').includes('result_pro_quest_skip');
+          }).catch(() => false);
+          if (skipApiConfirmed || finalCheck) {
+            resultConfirmed = true;
+          }
+        }
+
+        if (!resultConfirmed) {
+          const currentHash = await this.page.evaluate(() => window.location.hash || '').catch(() => '');
+          console.warn(
+            `[Workflow] ❌ "${qName}" Pro Skip did NOT reach #result_pro_quest_skip (current hash: ${currentHash || 'unknown'}). Marking attempt FAILED (not cleared).`
+          );
+          await this.handleDismissPopups();
+          await this.closeProListModalIfOpen();
+          await this.navigateIfNeeded('https://game.granbluefantasy.jp/#quest/extra');
+          return {
+            status: 'failed',
+            clearedNow: false,
+            networkConfirmed: false,
+            remainingBefore: itemState.limitedCount,
+            remainingAfter: itemState.limitedCount,
+            maxLimitedCount: itemState.maxLimitedCount,
+            reason: `result_not_confirmed (${currentHash || 'unknown'})`
+          };
+        }
+
+        // 6. Verified Clear: dismiss reward popups and return to #quest/extra
+        const remainingAfter = itemState.limitedCount !== null ? Math.max(0, itemState.limitedCount - 1) : null;
+        await logNormalDelay(600, 0.2);
+        await this.handleDismissPopups();
+        await this.navigateIfNeeded('https://game.granbluefantasy.jp/#quest/extra');
+
+        const raidSuffix = skipRaidId ? ` | Raid ${skipRaidId}` : '';
+        if (remainingAfter !== null && remainingAfter === 0) {
+          console.log(`[Workflow] 🎉 "${qName}" Pro Skip confirmed cleared! (0/${itemState.maxLimitedCount ?? 1} remaining${raidSuffix})`);
+          return {
+            status: 'done',
+            clearedNow: true,
+            networkConfirmed: skipApiConfirmed,
+            remainingBefore: itemState.limitedCount,
+            remainingAfter: 0,
+            maxLimitedCount: itemState.maxLimitedCount,
+            reason: `cleared_to_zero (0/${itemState.maxLimitedCount ?? 1})`
+          };
+        }
+
+        console.log(
+          `[Workflow] 🎉 "${qName}" Pro Skip cleared 1 attempt (${
+            remainingAfter !== null ? `${remainingAfter}/${itemState.maxLimitedCount ?? '?'} remaining` : 're-checking remaining count'
+          }${raidSuffix}). Looping until 0...`
+        );
+        return {
+          status: 'more_remaining',
+          clearedNow: true,
+          networkConfirmed: skipApiConfirmed,
+          remainingBefore: itemState.limitedCount,
+          remainingAfter,
+          maxLimitedCount: itemState.maxLimitedCount,
+          reason: remainingAfter !== null ? `${remainingAfter}_remaining` : 'recheck_remaining'
+        };
+      } finally {
+        if (hasResponseEvents) {
+          this.page.off('response', responseHandler);
+        }
       }
-
-      if (supporterStartClicked) {
-        // In case AP recovery modal appears after supporter screen
-        await logNormalDelay(300, 0.15);
-        await this.handleApRecoveryModal();
-      }
-
-      // 5. Await result resolution (#result_pro_quest_skip)
-      console.log(`[Workflow] Awaiting result for "${qName}"...`);
-      await this.page.waitForFunction(() => {
-        return window.location.hash.includes('result_pro_quest_skip') ||
-               !!document.querySelector('.pop-exp, .prt-result-head');
-      }, { timeout: 12000 }).catch(() => null);
-
-      console.log(`[Workflow] 🎉 "${qName}" Pro Skip successfully cleared!`);
-      await logNormalDelay(800, 0.2);
-
-      // 6. Dismiss reward popups
-      await this.handleDismissPopups();
-
-      // 7. Safely return to #quest/extra for the next pro skip
-      await this.navigateIfNeeded('https://game.granbluefantasy.jp/#quest/extra');
-      return true;
     }
 
     // Fallback: If on #quest favorites list
@@ -773,12 +1045,29 @@ export class RoutineExecutionService {
 
     if (favState.found && favState.isCleared) {
       console.log(`[Workflow] ✅ "${qName}" is already cleared in Favorites.`);
-      return true;
+      return {
+        status: 'done',
+        clearedNow: false,
+        networkConfirmed: false,
+        remainingBefore: 0,
+        remainingAfter: 0,
+        maxLimitedCount: null,
+        reason: 'already_cleared_favorites'
+      };
     }
 
     // Default DOM click fallback
     const sel = selector || task?.selector || '.btn-pro-skip';
-    return await this.executeGenericClickUntilFinish(sel);
+    const ok = await this.executeGenericClickUntilFinish(sel);
+    return {
+      status: ok ? 'done' : 'failed',
+      clearedNow: ok,
+      networkConfirmed: false,
+      remainingBefore: null,
+      remainingAfter: null,
+      maxLimitedCount: null,
+      reason: ok ? 'generic_click_done' : 'generic_click_failed'
+    };
   }
 
   /**
@@ -1165,6 +1454,13 @@ export class RoutineExecutionService {
       await this.navigateIfNeeded(targetUrl);
     }
 
+    const stepStart = Date.now();
+    const stepNum = this.ctx.state.activeStepNum || 0;
+    let consecutiveFailures = 0;
+    let clearsCount = 0;
+    let anyNetworkConfirmed = false;
+    let lastReason = '';
+
     for (let loopIdx = 0; loopIdx < maxLoops; loopIdx++) {
       if (this.ctx.state.stopRequested) return false;
       if (this.ctx.template.stopOnCaptcha !== false) await this.ctx.sentinel.assertSafe();
@@ -1196,10 +1492,73 @@ export class RoutineExecutionService {
       const category = task?.category || 'custom';
       console.log(`[Workflow] [Cycle ${loopIdx + 1}/${maxLoops}] Executing built-in routine for category "${category}"...`);
 
-      let cycleSuccess = false;
       if (category === 'pro_skip') {
-        cycleSuccess = await this.executeAutomatedProSkip(task, targetSelector);
-      } else if (category === 'gacha') {
+        const res = await this.executeAutomatedProSkipCycle(task, targetSelector);
+        if (res.status === 'stopped') {
+          return false;
+        }
+        if (res.clearedNow) clearsCount++;
+        if (res.networkConfirmed) anyNetworkConfirmed = true;
+        lastReason = res.reason;
+
+        if (res.status === 'done') {
+          console.log(
+            `[Workflow] 🏁 do_until_finish: "${taskName}" verified complete (${clearsCount > 0 ? `cleared ${clearsCount}x -> ` : ''}${res.reason}).`
+          );
+          if (this.deps.stepMonitor) {
+            this.deps.stepMonitor.recordStepReceipt({
+              runNumber,
+              stepNumber: stepNum,
+              step,
+              status: anyNetworkConfirmed ? 'CONFIRMED_NETWORK' : 'CONFIRMED_DIRECT',
+              verified: true,
+              attempts: loopIdx + 1,
+              durationMs: Date.now() - stepStart,
+              networkConfirmed: anyNetworkConfirmed,
+              stateMutated: clearsCount > 0,
+              reason: clearsCount > 0 ? `Cleared ${clearsCount}x (${res.reason})` : res.reason
+            });
+          }
+          return true;
+        }
+
+        if (res.status === 'more_remaining') {
+          consecutiveFailures = 0;
+          await logNormalDelay(350, 0.15);
+          continue;
+        }
+
+        // res.status === 'failed'
+        consecutiveFailures++;
+        if (consecutiveFailures >= 3) {
+          console.warn(
+            `[Workflow] ❌ Pro Skip "${taskName}" FAILED after ${consecutiveFailures} consecutive attempts (${lastReason}). Moving to next task...`
+          );
+          if (this.deps.stepMonitor) {
+            this.deps.stepMonitor.recordStepReceipt({
+              runNumber,
+              stepNumber: stepNum,
+              step,
+              status: 'FAILED_TIMEOUT',
+              verified: false,
+              attempts: loopIdx + 1,
+              durationMs: Date.now() - stepStart,
+              networkConfirmed: false,
+              stateMutated: clearsCount > 0,
+              reason: `Pro Skip failed after ${consecutiveFailures} attempts: ${lastReason}`
+            });
+          }
+          await this.handleDismissPopups();
+          return true;
+        }
+
+        await this.navigateIfNeeded(targetUrl || 'https://game.granbluefantasy.jp/#quest/extra');
+        await logNormalDelay(500, 0.15);
+        continue;
+      }
+
+      let cycleSuccess = false;
+      if (category === 'gacha') {
         cycleSuccess = await this.executeAutomatedRupieGacha(task, targetSelector);
       } else if (category === 'mission') {
         cycleSuccess = await this.executeAutomatedSkyscopeMission(task, targetSelector);
@@ -1214,16 +1573,29 @@ export class RoutineExecutionService {
         return true;
       }
 
-      if (category === 'pro_skip') {
-        if (loopIdx + 1 >= 3) {
-          console.warn(`[Workflow] ⚠️ Pro Skip "${taskName}" could not complete after ${loopIdx + 1} attempts. Moving to next task...`);
-          await this.handleDismissPopups();
-          return true;
-        }
-        await this.navigateIfNeeded(targetUrl || 'https://game.granbluefantasy.jp/#quest/extra');
-      }
-
       await logNormalDelay(500, 0.15);
+    }
+
+    if (task?.category === 'pro_skip') {
+      console.warn(
+        `[Workflow] ❌ do_until_finish reached max loops (${maxLoops}) for Pro Skip "${taskName}" without finishing (cleared ${clearsCount}x, last reason: ${lastReason}).`
+      );
+      if (this.deps.stepMonitor) {
+        this.deps.stepMonitor.recordStepReceipt({
+          runNumber,
+          stepNumber: stepNum,
+          step,
+          status: 'FAILED_TIMEOUT',
+          verified: false,
+          attempts: maxLoops,
+          durationMs: Date.now() - stepStart,
+          networkConfirmed: anyNetworkConfirmed,
+          stateMutated: clearsCount > 0,
+          reason: `Max loops (${maxLoops}) reached; cleared ${clearsCount}x (${lastReason || 'incomplete'})`
+        });
+      }
+      await this.handleDismissPopups();
+      return true;
     }
 
     console.log(`[Workflow] ⏹️ do_until_finish reached max loops (${maxLoops}) for "${taskName}".`);

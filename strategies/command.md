@@ -174,7 +174,7 @@ All Tab 1 workflows auto-configure Finder Slot 1 (`autoSetRaid: true`, 0ms pre-c
 | **Shiny Slime** | `slime` / `shiny-slime` / `farm:slime` | Quest `400151`: Wave 1 `quick_call` $\rightarrow$ `.btn-treasure-footer-back` $\rightarrow$ Wave 2 `c4s3` $\rightarrow$ `reload` (~8.9s/run) |
 | **Dread Barrage** | `db:1star`..`db:5star` (`db1`..`db5`) \| `db:unparalleled` \| `db:valiant` \| `db:missions` \| `db:rewards` \| `db:gacha` \| `db:status` \| `db:all` | 1★–5★ OTK/FA, daily hosts, missions, auto token drawbox |
 | **Story Events** | `event` (`:all` \| `:sweep` \| `:maniac` \| `:nightmare` / `hell` \| `:challenge` \| `:missions` \| `:gacha` \| `:solo` \| `:raid` / `:raid:vh` / `:raid:hl` / `:raid:im`) | Cutscene skip, first-clear crystals, HELL skip, raid burst, token boxes |
-| **Exo Crucible** | `exo-diablo-125` | Exo Diablo Lv125 farm |
+| **Exo Crucible** | `exo-sagi` (Lv120) \| `exo-sagi:155` (Lv155) \| `exo-sagi:180` (Lv180) \| `exo-diablo-125` | Exo Sagittarius Lv120 (1T `903711/3`, ~16s), Lv155 (3T `903781/3`, ~42s), Lv180 (7T–8T `903831/3`, Higurashi Lv230 + Ultima Blade, ~123–139s) + Exo Diablo Lv125 |
 | **Event of the Ten** | `event-of-the-ten` / `event:ten` / `ten` | Quest `981021/3` (Hades): `c4s1` $\rightarrow$ `c4s3` on `c1` $\rightarrow$ `quick_call` $\rightarrow$ `reload` $\rightarrow$ `c2s1` $\rightarrow$ `c3s1` $\rightarrow$ 2T `attack`+`reload` |
 | **ROTB** | `rotb` \| `rotb:baihu` \| `rotb:earth` \| `rotb:earth:loop` | Menu, 30x Baihu, 9x Baihu $\rightarrow$ 1x Titan Agon loop |
 | **Fate Episodes** | `fate` \| `fate:5` \| `fate:10` \| `fate:20` \| `fate:all` \| `fate:cli` | Auto-skips dialogue & clears battles (`#quest/fate`) |
@@ -199,10 +199,10 @@ bun run event-im 200 --windowed    # Farm Impossible 200 runs (acc1, visible bro
 
 | Command | Effect |
 | :--- | :--- |
-| `bun run workflow` / `run-workflow` | Interactive arrow-key template picker (98 templates) |
+| `bun run workflow` / `run-workflow` | Interactive arrow-key template picker (101 templates) |
 | `bun run acc1 <template> [runs]` / `acc2 <template> [runs]` | Run any `templates/<name>.json` on `acc1` or `acc2` |
 | `bun run templates:sync` | Sync `templates/*.json` $\rightarrow$ `package.json` scripts |
-| `bun run workflow:validate` | Validate all 98 templates + DSL parser |
+| `bun run workflow:validate` | Validate all 101 templates + DSL parser |
 
 **Raid Filter Knobs (`templates/*.json`)**:
 `autoSetRaid: true`, `raidSlot: 1`, `evaluatorStrategy: "honor" | "leech" | "otk_burst" | "farm"`, `minHpPct`, `maxHpPct`, ` exitIfHpPct`, `minPlayers`, `maxPlayers`, `targetScore`.

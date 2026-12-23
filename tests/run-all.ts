@@ -349,6 +349,11 @@ const TEST_SUITES: TestSuite[] = [
     name: 'UNF (GW) Token Drawbox Engine Unit Tests',
     file: 'tests/test-unf-gacha-unit.ts',
     description: 'Verify draw 1 box -> tap canvas animation -> reset -> confirm -> reload -> rerun loop, Box #61 weapon redirect, and depletion stops'
+  },
+  {
+    name: 'Browser Device Profile & User-Agent Fingerprint Tests',
+    file: 'tests/test-browser-profile.ts',
+    description: 'Verify chrome-pc (Windows 11 Desktop Chrome) and s24-ultra (Samsung Galaxy S24 Ultra SM-S928B) UA, Client Hints, platform, and viewport overrides'
   }
 ];
 

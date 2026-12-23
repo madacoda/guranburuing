@@ -6,7 +6,8 @@ param(
     [int]$Port = 0,
     [string]$CustomUserDataDir = "",
     [string]$Proxy = "",
-    [string]$Profile = ""
+    [string]$Profile = "",
+    [string]$UserAgent = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -274,6 +275,16 @@ if ($isHeadless) {
 
 if ($Proxy -ne "") {
     $browserArgs += "--proxy-server=`"$Proxy`""
+}
+
+if ($UserAgent -ne "") {
+    try {
+        $verStr = (Get-Item $browserExe).VersionInfo.ProductVersion
+        if ($verStr -match '^(\d+)\.') {
+            $UserAgent = $UserAgent -replace 'Chrome/\d+\.0\.0\.0', "Chrome/$($Matches[1]).0.0.0"
+        }
+    } catch {}
+    $browserArgs += "--user-agent=`"$UserAgent`""
 }
 
 $browserArgs += "`"$targetUrl`""

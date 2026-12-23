@@ -9,6 +9,7 @@ HEADLESS=true
 PORT=9222
 USER_DATA_DIR="$HOME/.gbf-chrome-profile"
 PROXY=""
+USER_AGENT=""
 TARGET_URL="https://game.granbluefantasy.jp/#mypage"
 
 FORCE_RESTART=false
@@ -38,6 +39,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --proxy|-Proxy)
       PROXY="$2"
+      shift 2
+      ;;
+    --user-agent|-UserAgent)
+      USER_AGENT="$2"
       shift 2
       ;;
     *)
@@ -213,6 +218,14 @@ fi
 
 if [[ -n "$PROXY" ]]; then
   CHROME_ARGS+=("--proxy-server=$PROXY")
+fi
+
+if [[ -n "$USER_AGENT" ]]; then
+  CHROME_MAJOR=$("$CHROME_BIN" --version 2>/dev/null | grep -oE '[0-9]+' | head -n 1 || true)
+  if [[ -n "$CHROME_MAJOR" ]]; then
+    USER_AGENT=$(echo "$USER_AGENT" | sed -E "s/Chrome\/[0-9]+\.0\.0\.0/Chrome\/${CHROME_MAJOR}.0.0.0/")
+  fi
+  CHROME_ARGS+=("--user-agent=$USER_AGENT")
 fi
 
 CHROME_ARGS+=("$TARGET_URL")

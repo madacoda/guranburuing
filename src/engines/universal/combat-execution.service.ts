@@ -2227,6 +2227,50 @@ export class CombatExecutionService {
             else if (typeof el?.click === 'function') el.click();
           }).catch(() => null);
         } else {
+          // If a previous attempt already cast this summon, its detail popup won't open because it's now on cooldown
+          if (summonAttempt > 1) {
+            const postSummonState = await this.stepMonitor.captureCombatSnapshot({ summonSlot: slot });
+            const preRecastStr = preState.recast || '0';
+            const postRecastStr = postSummonState.recast || '0';
+            const summonTurnUsed = await this.page.evaluate((s: number) => {
+              const gStatus = (window as any).stage?.gGameStatus;
+              if (gStatus && (gStatus.summon_enable === 0 || gStatus.summon_enable === false)) return true;
+              const card = document.querySelector(`.lis-summon[pos="${s}"], .btn-summon-use[pos="${s}"]`) as HTMLElement | null;
+              if (card) {
+                const rc = card.getAttribute('summon-recast') || '';
+                if (rc && rc !== '0' && Number(rc) > 0) return true;
+                if (card.classList.contains('btn-summon-unavailable') || card.classList.contains('off')) return true;
+              }
+              return false;
+            }, slot).catch(() => false);
+            const bossHpDroppedOnSummon = preState.bossHp > 0 && postSummonState.bossHp >= 0 && postSummonState.bossHp < preState.bossHp;
+            const summonAlreadyUsed =
+              (preRecastStr === '0' && postRecastStr !== '0' && postRecastStr !== '') ||
+              summonTurnUsed ||
+              bossHpDroppedOnSummon;
+            if (summonAlreadyUsed) {
+              if (!this.stepMonitor.isQuietMode()) {
+                console.log(`[Combat] ✅ Summon slot ${slot} ("${summonDisplayName}") confirmed cast on prior attempt (recast: ${preRecastStr}->${postRecastStr || 'used'}).`);
+              }
+              this.stepMonitor.recordStepReceipt({
+                runNumber: runNum,
+                stepNumber: stepNum,
+                step,
+                dynamicName: summonDisplayName,
+                status: 'CONFIRMED_STATE_MUTATION',
+                verified: true,
+                attempts: summonAttempt,
+                durationMs: Date.now() - stepStart,
+                preState,
+                postState: postSummonState,
+                networkConfirmed: false,
+                stateMutated: true,
+                recastTransition: `${preRecastStr}->${postRecastStr || 'used'}`
+              });
+              await this.logEnemyHpIfVerbose(`Summon Slot ${slot}`);
+              return true;
+            }
+          }
           await this.deps.combatResolution.dismissCombatDrawersAndPopups();
           if (summonAttempt < maxSummonAttempts) {
             console.warn(`[Enforcer] Summon slot ${slot} detail popup did not open on attempt ${summonAttempt}/${maxSummonAttempts}; retrying...`);
@@ -4153,6 +4197,55 @@ export class CombatExecutionService {
         }
         await this.executeFastAttackSyncReload(isTurbo);
         (this.ctx.state as any).lastAttackReloadedAt = Date.now();
+
+        if (await this.deps.combatResolution.isBattleEnded()) {
+          await this.deps.combatResolution.syncCurrentHonors();
+          this.stepMonitor.recordStepReceipt({
+            runNumber: (this.ctx.state.totalCompletedRuns || 0) + 1,
+            stepNumber: this.ctx.state.activeStepNum || 1,
+            step,
+            status: 'SKIPPED_BATTLE_ENDED',
+            verified: true,
+            attempts: attempt,
+            durationMs: 0,
+            honorsGained: Math.max(0, this.ctx.state.currentScore - initialHonors),
+            networkConfirmed: false,
+            stateMutated: true,
+            reason: 'Battle concluded during attack sync reload'
+          });
+          return true;
+        }
+
+        const postSyncState = await this.page.evaluate(() => {
+          const stage = (window as any).stage;
+          const gStatus = stage?.gGameStatus;
+          const pJsn = stage?.pJsnData;
+          const turn = Number(pJsn?.turn || gStatus?.turn || 0);
+          const rawBoss = gStatus?.boss?.param || pJsn?.boss?.param || [];
+          const firstBoss = Array.isArray(rawBoss) ? rawBoss[0] : Object.values(rawBoss || {})[0];
+          const bossHp = firstBoss && (firstBoss as any).hp !== undefined ? Number((firstBoss as any).hp) : -1;
+          return { turn, bossHp };
+        }).catch(() => ({ turn: 0, bossHp: -1 }));
+
+        if (postSyncState.turn > this.ctx.state.currentTurn) {
+          this.ctx.state.currentTurn = postSyncState.turn;
+        }
+        await this.deps.combatResolution.syncCurrentHonors();
+
+        const syncTurnAdvanced = baselineTurn > 0 && postSyncState.turn > baselineTurn;
+        const syncBossHpDropped = baselineBossHp > 0 && postSyncState.bossHp >= 0 && postSyncState.bossHp < baselineBossHp;
+        const syncHonorsIncreased = this.ctx.state.currentScore > initialHonors;
+
+        if (!syncTurnAdvanced && !syncBossHpDropped && !syncHonorsIncreased && attempt < maxAttempts) {
+          console.warn(
+            `[Combat] Attack sync reload showed no turn/HP progression (T${baselineTurn}->T${postSyncState.turn || baselineTurn}, HP unchanged). Likely post-turn server lockout — retrying attack (attempt ${attempt + 1}/${maxAttempts})...`
+          );
+          (this.ctx.state as any).lastAttackReloadedAt = 0;
+          await this.deps.combatResolution.checkAndDismissProcessingTurnPopup();
+          await new Promise(r => setTimeout(r, isTurbo ? 350 : 600));
+          continue;
+        }
+
         if (!this.stepMonitor.isQuietMode()) {
           console.log(`[Combat] Attack synced via reload (attempt ${attempt}). Honors: ${this.ctx.state.currentScore.toLocaleString()} pt`);
         }

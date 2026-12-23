@@ -1,0 +1,166 @@
+{
+  "name": "Exo Sagittarius Crucible - Lvl 155",
+  "description": "Optimized 3-turn Fire Sumaibito + Yatima + Alanaan + Percival + Zeta burst for Exo Sagittarius Lvl 155 (#event/godslayer, quest 903781/3, 319.8M HP, 50 AP): T1 Yatima+Reload -> C2S3(Arvess Fugue Assassin @100% bar) -> C4S4 -> C4S1 -> C3S3+Reload -> C1S3+Reload -> Attack+Reload -> T2 Sun(Slot2)+Reload -> C4S3(Post-50% -25% DEF) -> C2S2 -> C3S1 -> Attack+Reload -> T3 Attack+Reload -> Confirm Result",
+  "mode": "combat",
+  "questUrl": "https://game.granbluefantasy.jp/#quest/supporter/903781/3",
+  "stageUrl": "https://game.granbluefantasy.jp/#event/godslayer",
+  "questId": "903781",
+  "targetEnemy": "Exo Sagittarius",
+  "element": "Fire",
+  "isSolo": true,
+  "deckPriority": 83,
+  "supporterPriority": [
+    "Agni"
+  ],
+  "humanMotor": true,
+  "stopOnCaptcha": true,
+  "autoElixir": true,
+  "autoBerry": false,
+  "defaultRuns": 500,
+  "speedProfile": "turbo",
+  "steps": [
+    {
+      "code": "wait_element",
+      "name": "Wait for Combat Loading & Buttons Interactable",
+      "target": ".btn-attack-start",
+      "timeoutMs": 8000
+    },
+    {
+      "code": "quick_call",
+      "name": "T1 Quick Summon Call (Yatima + Sun + Death Swap)",
+      "ensureCast": true,
+      "waitForNetwork": "summon_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T1 Reload F5 (Cancel Yatima + Alanaan Swap)"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C2S3 - Zeta Arvess Fugue (Assassin + Fermare @100% Bar)",
+      "character": 2,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C4S4 - Alanaan Days of Redemption (Ensured)",
+      "character": 4,
+      "skill": 4,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C4S1 - Alanaan Sun-Touched Paradise + (Ensured)",
+      "character": 4,
+      "skill": 1,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C3S3 - Percival Koenig Dekret (Ensured)",
+      "character": 3,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T1 Reload F5 (Cancel Percival S3 Attack Animation)"
+    },
+    {
+      "code": "skill",
+      "name": "T1 C1S3 - Tag Team (Ensured)",
+      "character": 1,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T1 Reload F5 (Cancel Tag Team Attack Animation)"
+    },
+    {
+      "code": "attack",
+      "name": "T1 Execute Turn 1 Attack (Ensured)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T1 Reload F5 (Turn 1 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T1"
+    },
+    {
+      "code": "summon",
+      "name": "T2 Summon Slot 2 - The Sun (Double Strike)",
+      "slot": 2,
+      "ensureCast": true,
+      "waitForNetwork": "summon_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T2 Reload F5 (Cancel The Sun Animation)"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C4S3 - Alanaan Wrath of the Goddess (Post-50% -25% DEF + Nuke)",
+      "character": 4,
+      "skill": 3,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C2S2 - Zeta Roar of a Thousand Flames + (6-Hit Nuke)",
+      "character": 2,
+      "skill": 2,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "skill",
+      "name": "T2 C3S1 - Percival Roter Wirbel + (Nuke + Singed)",
+      "character": 3,
+      "skill": 1,
+      "ensureCast": true,
+      "waitForNetwork": "ability_result.json"
+    },
+    {
+      "code": "attack",
+      "name": "T2 Execute Turn 2 Attack (Double Strike + Flurry)",
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T2 Reload F5 (Turn 2 Animation Cancel)"
+    },
+    {
+      "code": "exit_if_dead",
+      "name": "Early Exit if Exo Sagittarius Defeated on T2"
+    },
+    {
+      "code": "attack",
+      "name": "T3 Execute Turn 3 Finisher Attack (Ensured)",
+      "optional": true,
+      "ensureCast": true,
+      "waitForNetwork": "normal_attack_result.json"
+    },
+    {
+      "code": "reload",
+      "name": "T3 Reload F5 (Turn 3 Animation Cancel)",
+      "optional": true
+    },
+    {
+      "code": "confirm_result",
+      "name": "Confirm Battle Result & Rerun"
+    }
+  ]
+}

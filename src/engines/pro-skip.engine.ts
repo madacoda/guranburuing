@@ -208,11 +208,32 @@ export class ProSkipEngine {
       }
 
       // Reactive Wait for Result page or reward modal (#result_pro_quest_skip)
+      let resultConfirmed = false;
       if (typeof this.page.waitForFunction === 'function') {
-        await this.page.waitForFunction(() => {
+        const handle = await this.page.waitForFunction(() => {
           return window.location.hash.includes('result_pro_quest_skip') ||
-                 !!document.querySelector('.pop-usual.pop-exp, .pop-show, .prt-result-head');
-        }, { timeout: 8000, polling: 50 }).catch(() => null);
+                 !!document.querySelector('.pop-usual.pop-exp, .prt-result-head');
+        }, { timeout: 10000, polling: 100 }).catch(() => null);
+        resultConfirmed = Boolean(handle);
+      } else {
+        resultConfirmed = await this.page.evaluate(() => {
+          return window.location.hash.includes('result_pro_quest_skip') ||
+                 !!document.querySelector('.pop-usual.pop-exp, .prt-result-head');
+        }).catch(() => false);
+      }
+
+      if (!resultConfirmed) {
+        console.warn(`[ProSkipEngine] ❌ "${candidate.questName}" did NOT reach #result_pro_quest_skip. Marking attempt FAILED.`);
+        questFailureCounts.set(candidate.questId || candidate.questName, (questFailureCounts.get(candidate.questId || candidate.questName) || 0) + 1);
+        results.push({
+          target: candidate.questName,
+          status: 'FAILED',
+          message: `${candidate.questName} Pro skip result screen was not confirmed.`,
+          consumedAp
+        });
+        await this.dismissAllPopups(3);
+        await this.safelyReturnToQuestIndex();
+        continue;
       }
 
       // Fast dismissal of post-clear reward dialogues (EXP, Level Up, Loot)

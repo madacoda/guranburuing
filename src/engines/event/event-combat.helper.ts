@@ -1,5 +1,6 @@
 // src/engines/event/event-combat.helper.ts
 import { logNormalDelay, humanizedClick } from '../../human-motor.js';
+import { getAppliedBrowserProfile } from '../../auth/browser-profile.js';
 import { ACTIVE_EVENT } from '../../events/event.constants.js';
 import { EventEngineHost, ResolvedEventInfo } from './event.types.js';
 
@@ -8,13 +9,8 @@ export class EventCombatHelper {
 
   public async ensureViewportAndMobile(): Promise<void> {
     try {
-      await this.host.page.setViewport({
-        width: 480,
-        height: 960,
-        deviceScaleFactor: 1,
-        isMobile: true,
-        hasTouch: true
-      });
+      const profile = getAppliedBrowserProfile(this.host.page);
+      await this.host.page.setViewport(profile.viewport);
     } catch (err: any) {
       console.warn('[EventEngine] Notice setting viewport:', err.message);
     }

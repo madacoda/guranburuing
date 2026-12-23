@@ -224,6 +224,137 @@ console.log('\n[Test 7] Verifying .pop-stamina .btn-use-full and .pop-result AP 
 }
 
 // -----------------------------------------------------------------------------
+// Test 8: Multi-Attempt Campaign Pro Skip Looping (3 -> 2 -> 1 -> 0) & Receipt
+// -----------------------------------------------------------------------------
+console.log('\n[Test 8] Verifying Multi-Attempt Campaign Pro Skip Looping (3x -> 0)...');
+{
+  const origCycle = (engine as any).routineExecution.executeAutomatedProSkipCycle.bind((engine as any).routineExecution);
+  const origNav = (engine as any).routineExecution.navigateIfNeeded.bind((engine as any).routineExecution);
+  let cycleCalls = 0;
+  const mockResults = [
+    { status: 'more_remaining', clearedNow: true, networkConfirmed: true, remainingBefore: 3, remainingAfter: 2, maxLimitedCount: 3, reason: '2_remaining' },
+    { status: 'more_remaining', clearedNow: true, networkConfirmed: true, remainingBefore: 2, remainingAfter: 1, maxLimitedCount: 3, reason: '1_remaining' },
+    { status: 'done', clearedNow: true, networkConfirmed: true, remainingBefore: 1, remainingAfter: 0, maxLimitedCount: 3, reason: 'cleared_to_zero (0/3)' }
+  ];
+  (engine as any).routineExecution.navigateIfNeeded = async () => {};
+  (engine as any).routineExecution.executeAutomatedProSkipCycle = async () => mockResults[cycleCalls++];
+  (engine as any).ctx.state.currentRunStepReceipts = [];
+  (engine as any).ctx.state.activeStepNum = 2;
+
+  const ok = await (engine as any).routineExecution.handleDoUntilFinish(
+    { id: 'step_2', name: 'Do Until Finish (daily_hard_pro)', code: 'do_until_finish', action: 'do_until_finish', target: 'daily_hard_pro', tag: 'daily_hard_pro' },
+    1
+  );
+  const receipts = (engine as any).ctx.state.currentRunStepReceipts;
+  (engine as any).routineExecution.executeAutomatedProSkipCycle = origCycle;
+  (engine as any).routineExecution.navigateIfNeeded = origNav;
+
+  assert('Multi-attempt campaign loop completed with true', ok === true);
+  assert('Executed all 3 campaign cycles without aborting early', cycleCalls === 3);
+  assert('Recorded verified CONFIRMED_NETWORK receipt for 3x campaign clear', receipts.length === 1 && receipts[0].verified === true && receipts[0].status === 'CONFIRMED_NETWORK' && receipts[0].attempts === 3);
+}
+
+// -----------------------------------------------------------------------------
+// Test 9: Unconfirmed Pro Skip Result Fails Honestly (No Fake Cleared)
+// -----------------------------------------------------------------------------
+console.log('\n[Test 9] Verifying Unconfirmed Pro Skip Never Reports Fake Cleared...');
+{
+  const origEnsureOpen = (engine as any).routineExecution.ensureProListModalOpen.bind((engine as any).routineExecution);
+  const origCloseModal = (engine as any).routineExecution.closeProListModalIfOpen.bind((engine as any).routineExecution);
+  const origDismiss = (engine as any).routineExecution.handleDismissPopups.bind((engine as any).routineExecution);
+  const origNav = (engine as any).routineExecution.navigateIfNeeded.bind((engine as any).routineExecution);
+  const origAp = (engine as any).routineExecution.handleApRecoveryModal.bind((engine as any).routineExecution);
+  const origWaitForSelector = mockPage.waitForSelector;
+  const origEvaluate = mockPage.evaluate;
+  const origDateNow = Date.now;
+  const testPage = (engine as any).page;
+  const origTestWait = testPage.waitForSelector;
+  const origTestEval = testPage.evaluate;
+
+  let fakeNow = origDateNow();
+  (Date as any).now = () => {
+    fakeNow += 2000;
+    return fakeNow;
+  };
+
+  (engine as any).routineExecution.ensureProListModalOpen = async () => true;
+  (engine as any).routineExecution.closeProListModalIfOpen = async () => {};
+  (engine as any).routineExecution.handleDismissPopups = async () => true;
+  (engine as any).routineExecution.navigateIfNeeded = async () => {};
+  (engine as any).routineExecution.handleApRecoveryModal = async () => false;
+  testPage.waitForSelector = async () => ({} as any);
+  let evalStep = 0;
+  testPage.evaluate = async () => {
+    evalStep++;
+    if (evalStep === 1) return { found: true, isLocked: false, isCleared: false, clicked: true, limitedCount: 2, maxLimitedCount: 3 };
+    if (evalStep === 2) return { canSkip: true, reason: 'confirmed' };
+    return false;
+  };
+
+  let cycleRes: any;
+  try {
+    cycleRes = await (engine as any).routineExecution.executeAutomatedProSkipCycle(hardProTask);
+  } finally {
+    (Date as any).now = origDateNow;
+    mockPage.waitForSelector = origWaitForSelector;
+    mockPage.evaluate = origEvaluate;
+    testPage.waitForSelector = origTestWait;
+    testPage.evaluate = origTestEval;
+    (engine as any).routineExecution.ensureProListModalOpen = origEnsureOpen;
+    (engine as any).routineExecution.closeProListModalIfOpen = origCloseModal;
+    (engine as any).routineExecution.handleDismissPopups = origDismiss;
+    (engine as any).routineExecution.navigateIfNeeded = origNav;
+    (engine as any).routineExecution.handleApRecoveryModal = origAp;
+  }
+
+  assert('Unconfirmed result returns status=failed (not done)', cycleRes?.status === 'failed' && cycleRes?.clearedNow === false);
+
+  // Verify handleDoUntilFinish retries 3 consecutive failures and records verified:false receipt
+  const origCycle = (engine as any).routineExecution.executeAutomatedProSkipCycle.bind((engine as any).routineExecution);
+  let failCalls = 0;
+  (engine as any).routineExecution.navigateIfNeeded = async () => {};
+  (engine as any).routineExecution.handleDismissPopups = async () => true;
+  (engine as any).routineExecution.executeAutomatedProSkipCycle = async () => {
+    failCalls++;
+    return { status: 'failed', clearedNow: false, networkConfirmed: false, remainingBefore: 2, remainingAfter: 2, maxLimitedCount: 3, reason: 'result_not_confirmed' };
+  };
+  (engine as any).ctx.state.currentRunStepReceipts = [];
+  (engine as any).ctx.state.activeStepNum = 3;
+
+  await (engine as any).routineExecution.handleDoUntilFinish(
+    { id: 'step_3', name: 'Do Until Finish (daily_magna_pro)', code: 'do_until_finish', action: 'do_until_finish', target: 'daily_magna_pro', tag: 'daily_magna_pro' },
+    1
+  );
+  const failReceipts = (engine as any).ctx.state.currentRunStepReceipts;
+  (engine as any).routineExecution.executeAutomatedProSkipCycle = origCycle;
+  (engine as any).routineExecution.navigateIfNeeded = origNav;
+  (engine as any).routineExecution.handleDismissPopups = origDismiss;
+
+  assert('Retried exactly 3 consecutive failures', failCalls === 3);
+  assert('Recorded FAILED_TIMEOUT receipt with verified=false', failReceipts.length === 1 && failReceipts[0].verified === false && failReceipts[0].status === 'FAILED_TIMEOUT');
+}
+
+// -----------------------------------------------------------------------------
+// Test 10: stopRequested Halts Cleanly
+// -----------------------------------------------------------------------------
+console.log('\n[Test 10] Verifying stopRequested Halts Pro Skip Cleanly...');
+{
+  (engine as any).ctx.state.stopRequested = true;
+  const stoppedCycle = await (engine as any).routineExecution.executeAutomatedProSkipCycle(hardProTask);
+  const origNav = (engine as any).routineExecution.navigateIfNeeded.bind((engine as any).routineExecution);
+  (engine as any).routineExecution.navigateIfNeeded = async () => {};
+  const stoppedDoUntil = await (engine as any).routineExecution.handleDoUntilFinish(
+    { id: 'step_2', name: 'Do Until Finish (daily_hard_pro)', code: 'do_until_finish', action: 'do_until_finish', target: 'daily_hard_pro', tag: 'daily_hard_pro' },
+    1
+  );
+  (engine as any).routineExecution.navigateIfNeeded = origNav;
+  (engine as any).ctx.state.stopRequested = false;
+
+  assert('executeAutomatedProSkipCycle returns stopped when stopRequested=true', stoppedCycle.status === 'stopped');
+  assert('handleDoUntilFinish returns false when stopRequested=true', stoppedDoUntil === false);
+}
+
+// -----------------------------------------------------------------------------
 // Summary
 // -----------------------------------------------------------------------------
 console.log('\n========================================================================');

@@ -10,7 +10,8 @@
       "email": "your-acc1-email@example.com",
       "password": "your-acc1-password"
     },
-    "proxy": null
+    "proxy": null,
+    "userAgentProfile": "chrome-pc"
   },
   {
     "id": "acc2",
@@ -23,6 +24,7 @@
       "email": "your-acc2-email@example.com",
       "password": "your-acc2-password"
     },
-    "proxy": null
+    "proxy": null,
+    "userAgentProfile": "s24-ultra"
   }
 ]

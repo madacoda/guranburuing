@@ -4,6 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import { config } from './config.js';
 import { installMobageSessionImmunity } from './auth/session-immunity.js';
+import {
+  applyBrowserDeviceProfile,
+  buildBrowserProfile,
+  getAppliedBrowserProfile
+} from './auth/browser-profile.js';
 import { rustBridge } from './core/rust-bridge.js';
 
 export class CdpConnectionManager {
@@ -13,7 +18,12 @@ export class CdpConnectionManager {
   private isExplicitDisconnect = false;
   private isRecoveringRenderer = false;
   private recoveryPromise: Promise<Page | null> | null = null;
-  private lastAccountOptions?: { cdpPort?: number; profileDir?: string; proxy?: string | null };
+  private lastAccountOptions?: {
+    cdpPort?: number;
+    profileDir?: string;
+    proxy?: string | null;
+    userAgentProfile?: string | null;
+  };
   private lastIsHeadless: boolean = true;
   private reconnectListeners: ((page: Page, browser: Browser) => void)[] = [];
 
@@ -173,7 +183,12 @@ export class CdpConnectionManager {
     maxRetries = 6,
     retryDelayMs = 2000,
     forceHeadless?: boolean,
-    accountOptions?: { cdpPort?: number; profileDir?: string; proxy?: string | null }
+    accountOptions?: {
+      cdpPort?: number;
+      profileDir?: string;
+      proxy?: string | null;
+      userAgentProfile?: string | null;
+    }
   ): Promise<{ browser: Browser; page: Page }> {
     this.isExplicitDisconnect = false;
     const isHeadless = forceHeadless !== undefined
@@ -301,6 +316,10 @@ export class CdpConnectionManager {
             targetPage = await this.withTimeoutFallback(blankTarget.page(), 3000, null);
             if (targetPage) {
               console.log('[CDP] Waking from standby blank tab. Arming Session Immunity & navigating to https://game.granbluefantasy.jp/...');
+              await applyBrowserDeviceProfile(targetPage, {
+                profile: this.lastAccountOptions?.userAgentProfile,
+                browser: this.browser
+              });
               await installMobageSessionImmunity(targetPage);
               if (config.isProduction || config.AUTO_MUTE_GAME || isHeadless) {
                 await this.optimizePageEnvironment(targetPage);
@@ -315,6 +334,10 @@ export class CdpConnectionManager {
           console.log('[CDP] GBF tab not found in active browser. Opening dedicated https://game.granbluefantasy.jp/ tab...');
           targetPage = await this.withTimeoutFallback(this.browser.newPage(), 5000, null);
           if (targetPage) {
+            await applyBrowserDeviceProfile(targetPage, {
+              profile: this.lastAccountOptions?.userAgentProfile,
+              browser: this.browser
+            });
             await installMobageSessionImmunity(targetPage);
             if (config.isProduction || config.AUTO_MUTE_GAME || isHeadless) {
               await this.optimizePageEnvironment(targetPage);
@@ -328,6 +351,13 @@ export class CdpConnectionManager {
         }
 
         this.gbfPage = targetPage;
+
+        // Ensure User-Agent, Client Hints, platform & viewport profile are applied on existing/attached tabs too
+        await applyBrowserDeviceProfile(this.gbfPage, {
+          profile: this.lastAccountOptions?.userAgentProfile,
+          browser: this.browser,
+          quiet: Boolean((this.gbfPage as any).__gbfBrowserProfile)
+        });
 
         // Ensure Mobage Session Immunity Shield is armed before any navigation/reload
         await installMobageSessionImmunity(this.gbfPage);
@@ -453,6 +483,10 @@ export class CdpConnectionManager {
     rustBridge.cleanProfileLocks(resolvedProfileDir);
     rustBridge.patchChromePreferences(resolvedProfileDir);
 
+    const launchProfile = buildBrowserProfile({
+      profile: this.lastAccountOptions?.userAgentProfile
+    });
+
     const isWin = process.platform === 'win32';
     if (isWin) {
       const scriptPath = path.resolve(process.cwd(), 'scripts', 'launch-gbf-chrome.ps1');
@@ -466,6 +500,7 @@ export class CdpConnectionManager {
       if (port) args.push('-Port', String(port));
       if (profileDir) args.push('-CustomUserDataDir', profileDir);
       if (proxy) args.push('-Proxy', proxy);
+      if (launchProfile.userAgent) args.push('-UserAgent', launchProfile.userAgent);
       if (forceRestart) args.push('-Force');
       execFileSync('powershell', args, { stdio: 'inherit' });
     } else {
@@ -474,6 +509,7 @@ export class CdpConnectionManager {
       if (port) args.push('--port', String(port));
       if (profileDir) args.push('--user-data-dir', profileDir);
       if (proxy) args.push('--proxy', proxy);
+      if (launchProfile.userAgent) args.push('--user-agent', launchProfile.userAgent);
       if (forceRestart) args.push('--force');
       execFileSync('bash', args, {
         stdio: 'inherit',
@@ -481,7 +517,7 @@ export class CdpConnectionManager {
           ...process.env,
           V8_MAX_OLD_SPACE: String(config.V8_MAX_OLD_SPACE),
           DISK_CACHE_SIZE: String(config.DISK_CACHE_SIZE),
-          WINDOW_SIZE: `${config.VIEWPORT_WIDTH},${config.VIEWPORT_HEIGHT}`
+          WINDOW_SIZE: `${launchProfile.viewport.width},${launchProfile.viewport.height}`
         }
       });
     }
@@ -695,11 +731,11 @@ ${rafBlock}
       await page.evaluate(headlessCpuDietScript).catch(() => null);
 
       if (config.isProduction && config.VIEWPORT_WIDTH && config.VIEWPORT_HEIGHT) {
+        const activeProfile = getAppliedBrowserProfile(page);
         await page.setViewport({
+          ...activeProfile.viewport,
           width: config.VIEWPORT_WIDTH,
           height: config.VIEWPORT_HEIGHT,
-          isMobile: true,
-          hasTouch: true,
           deviceScaleFactor: 1
         }).catch(() => null);
       }
@@ -833,6 +869,11 @@ ${rafBlock}
 
         // 4. If freshPage was created on active browser, initialize and rebind
         if (freshPage && this.browser) {
+          await applyBrowserDeviceProfile(freshPage, {
+            profile: this.lastAccountOptions?.userAgentProfile,
+            browser: this.browser,
+            quiet: true
+          });
           await installMobageSessionImmunity(freshPage);
           if (config.isProduction || config.AUTO_MUTE_GAME || this.lastIsHeadless) {
             await this.optimizePageEnvironment(freshPage);
@@ -892,6 +933,11 @@ ${rafBlock}
       const newPage = await this.withTimeoutFallback(this.browser.newPage(), 5000, null);
       if (!newPage) return oldPage;
 
+      await applyBrowserDeviceProfile(newPage, {
+        profile: this.lastAccountOptions?.userAgentProfile,
+        browser: this.browser,
+        quiet: true
+      });
       await installMobageSessionImmunity(newPage);
       if (config.isProduction || config.AUTO_MUTE_GAME || this.lastIsHeadless) {
         await this.optimizePageEnvironment(newPage);

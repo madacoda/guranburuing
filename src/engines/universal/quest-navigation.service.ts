@@ -506,13 +506,25 @@ export class QuestNavigationService {
     }
 
     // Guard against desynchronized Backbone router state (e.g. hash updated to #quest/supporter/... but DOM stuck on event landing page)
+    // or explicit #event/godslayer Exo Crucible level selection.
+    const currentHashAfterNav = await this.page.evaluate(() => window.location.hash).catch(() => '');
+    const onGodslayerHub = targetHash.includes('event/godslayer') || currentHashAfterNav.includes('event/godslayer');
+    if (onGodslayerHub) {
+      const levelMatch =
+        this.ctx.template.name.match(/\b(?:lvl?|level)\.?\s*(\d{2,3})\b/i) ||
+        (this.ctx.template.description || '').match(/\b(?:lvl?|level)\.?\s*(\d{2,3})\b/i);
+      const targetLevel = levelMatch?.[1];
+      const targetQuestId = this.ctx.template.questId ? String(this.ctx.template.questId) : undefined;
+      await this.selectExoCrucibleLevel(targetLevel, targetQuestId, quiet);
+    }
+
     if (!isReplicard && targetHash.includes('supporter')) {
       const targetQuestId = this.ctx.template.questId || targetHash.match(/supporter\/(\d+)/)?.[1];
       const viewStatus = await this.page.evaluate((qid?: string) => {
         const hasSupporterCards = !!document.querySelector('.lis-supporter, .btn-supporter, .prt-supporter-attribute');
         const hasDeckConfirmation = !!document.querySelector('.btn-usual-ok.se-quest-start, .se-quest-start, .btn-usual-ok.btn-settle');
         const hasModal = !!document.querySelector('.popRestartQuest, .pop-usual, #pop.popup-view-root, .cnt-error');
-        const isEventHub = !!document.querySelector('.cnt-event, .prt-event-top, .btn-quest-fv, .btn-start-quest');
+        const isEventHub = !!document.querySelector('.cnt-event, .prt-event-top, .btn-quest-fv, .btn-start-quest, .btn-boss-quest');
 
         let clickedEventBtn = false;
         if (isEventHub && qid) {
@@ -2017,6 +2029,119 @@ export class QuestNavigationService {
    */
   public async dismissFullOrEndedRaidPopup(): Promise<boolean> {
     return await this.deps.screenDiagnostic.dismissFullOrEndedRaidPopup();
+  }
+
+  /**
+   * Selects a target boss level (e.g. "120") from the Exo Crucible (#event/godslayer)
+   * level selector popup and launches its supporter screen (#quest/supporter/<questId>/3).
+   */
+  public async selectExoCrucibleLevel(
+    targetLevel?: string,
+    targetQuestId?: string,
+    quiet = false
+  ): Promise<boolean> {
+    const waitStart = Date.now();
+    let hasBossBtnOrPopup = false;
+    while (Date.now() - waitStart < 5000) {
+      hasBossBtnOrPopup = await this.page.evaluate(() => {
+        const pop = document.querySelector('.pop-godslayer-boss-quest-select select.btn-select-level') as HTMLElement | null;
+        const btn = document.querySelector('.btn-boss-quest') as HTMLElement | null;
+        return !!(pop && pop.offsetParent !== null) || !!(btn && btn.offsetParent !== null);
+      }).catch(() => false);
+      if (hasBossBtnOrPopup) break;
+      await new Promise(r => setTimeout(r, 200));
+    }
+
+    if (!hasBossBtnOrPopup) return false;
+
+    const popupAlreadyOpen = await this.page.evaluate(() => {
+      const sel = document.querySelector('.pop-godslayer-boss-quest-select select.btn-select-level') as HTMLElement | null;
+      return !!(sel && sel.offsetParent !== null);
+    }).catch(() => false);
+
+    if (!popupAlreadyOpen) {
+      await this.page.evaluate(() => {
+        const btn = document.querySelector('.btn-boss-quest') as HTMLElement | null;
+        if (btn && btn.offsetParent !== null) {
+          const $ = (window as any).$ || (window as any).Zepto;
+          if ($) $(btn).trigger('tap');
+          btn.click();
+        }
+      }).catch(() => null);
+
+      await this.page.waitForSelector('.pop-godslayer-boss-quest-select select.btn-select-level', {
+        visible: true,
+        timeout: 4000
+      }).catch(() => null);
+      await logNormalDelay(300, 0.1);
+    }
+
+    const selected = await this.page.evaluate((lvl?: string) => {
+      const select = document.querySelector('.pop-godslayer-boss-quest-select select.btn-select-level') as HTMLSelectElement | null;
+      if (!select) return { ok: false, reason: 'missing_select' };
+      const $ = (window as any).$ || (window as any).Zepto;
+      if (lvl) {
+        const opt = Array.from(select.options).find(o => (o.textContent || '').trim() === lvl);
+        if (!opt) {
+          return {
+            ok: false,
+            reason: `level_${lvl}_not_found`,
+            available: Array.from(select.options).map(o => (o.textContent || '').trim())
+          };
+        }
+        if (select.value !== opt.value) {
+          select.value = opt.value;
+          if ($) $(select).trigger('change');
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          return { ok: true, changed: true };
+        }
+      }
+      return { ok: true, changed: false };
+    }, targetLevel).catch(() => ({ ok: false, reason: 'eval_error' }));
+
+    if (!selected.ok) {
+      console.warn(`[${this.ctx.accountId}] [ExoCrucible] Level selection failed:`, JSON.stringify(selected));
+      return false;
+    }
+
+    // Backbone updates .btn-set-quest data-quest-id asynchronously after select change
+    if ((selected as any).changed) {
+      await new Promise(r => setTimeout(r, 250));
+    }
+
+    const selection: {
+      ok: boolean;
+      reason?: string;
+      resolvedQuestId?: string;
+      resolvedQuestName?: string;
+    } = await this.page.evaluate((qid?: string) => {
+      const playBtn = document.querySelector('.pop-godslayer-boss-quest-select .btn-set-quest') as HTMLElement | null;
+      if (!playBtn) return { ok: false, reason: 'missing_play_btn' };
+
+      const resolvedQuestId = playBtn.getAttribute('data-quest-id') || '';
+      const resolvedQuestName = playBtn.getAttribute('data-quest-name') || '';
+      if (qid && resolvedQuestId && resolvedQuestId !== qid) {
+        return { ok: false, reason: `quest_id_mismatch_${resolvedQuestId}_vs_${qid}`, resolvedQuestId, resolvedQuestName };
+      }
+
+      const $ = (window as any).$ || (window as any).Zepto;
+      if ($) $(playBtn).trigger('tap');
+      playBtn.click();
+      return { ok: true, resolvedQuestId, resolvedQuestName };
+    }, targetQuestId).catch(() => ({ ok: false, reason: 'eval_error' }));
+
+    if (selection.ok) {
+      if (!quiet) {
+        console.log(
+          `[${this.ctx.accountId}] [ExoCrucible] Selected ${selection.resolvedQuestName || `Lvl ${targetLevel || '?'}`} (questId=${selection.resolvedQuestId || targetQuestId || '?'}) -> launching supporter screen...`
+        );
+      }
+      await logNormalDelay(700, 0.15);
+      return true;
+    }
+
+    console.warn(`[${this.ctx.accountId}] [ExoCrucible] Level selection skipped/failed:`, JSON.stringify(selection));
+    return false;
   }
 
   /**

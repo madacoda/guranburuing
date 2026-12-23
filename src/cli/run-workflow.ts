@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { AccountRegistry } from '../auth/account-registry.js';
 import { AccountAuthManager } from '../auth/account-auth.manager.js';
+import { normalizeBrowserProfileId } from '../auth/browser-profile.js';
 import { CdpConnectionManager } from '../cdp-connection.js';
 import { SentinelWatchdog } from '../sentinel-watchdog.js';
 import { TemplateParser } from '../templates/template-parser.js';
@@ -114,12 +115,32 @@ function handleExportJson(templateName: string): void {
 async function main() {
   const args = process.argv.slice(2);
   let cliTelemetryMode: WorkflowTelemetryMode | undefined;
+  let cliUserAgentProfile: string | undefined;
   const positionalArgs: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--quiet' || a === '-q') {
       cliTelemetryMode = 'summary';
+      continue;
+    }
+    if (a === '--s24' || a === '--s24-ultra' || a === '--mobile' || a === '--phone') {
+      cliUserAgentProfile = 's24-ultra';
+      continue;
+    }
+    if (a === '--desktop' || a === '--pc' || a === '--chrome-pc') {
+      cliUserAgentProfile = 'chrome-pc';
+      continue;
+    }
+    if (a.startsWith('--ua=') || a.startsWith('--device=')) {
+      cliUserAgentProfile = a.slice(a.indexOf('=') + 1).trim();
+      continue;
+    }
+    if (a === '--ua' || a === '--device') {
+      if (args[i + 1] && !args[i + 1].startsWith('-')) {
+        cliUserAgentProfile = args[i + 1].trim();
+        i++;
+      }
       continue;
     }
     if (a.startsWith('--telemetry=')) {
@@ -279,6 +300,8 @@ async function main() {
     }
   }
 
+  const resolvedProfileId = normalizeBrowserProfileId(cliUserAgentProfile || account.userAgentProfile);
+
   console.log(`\n========================================================================`);
   console.log(`        Universal Granblue Fantasy Workflow Runner                      `);
   console.log(`========================================================================`);
@@ -288,6 +311,7 @@ async function main() {
   console.log(`Workflow Template:   ${template.name}`);
   console.log(`Target Runs:         ${targetRuns}`);
   console.log(`Browser Mode:        ${isHeadless ? 'HEADLESS (--headless=new)' : 'WINDOWED (Visible GUI)'}`);
+  console.log(`Device Profile:      ${resolvedProfileId}`);
   console.log(`========================================================================\n`);
 
   // Connect to Chrome/Iron
@@ -295,7 +319,8 @@ async function main() {
   const { browser, page } = await cdpManager.connectWithRetry(6, 2000, isHeadless, {
     cdpPort: account.cdpPort,
     profileDir: account.profileDir,
-    proxy: account.proxy
+    proxy: account.proxy,
+    userAgentProfile: resolvedProfileId
   });
 
   // Verify authentication status on #profile

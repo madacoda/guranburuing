@@ -13,6 +13,8 @@ export interface VerifiedPlayerProfile {
   id: string;
 }
 
+export type BrowserProfileName = 'chrome-pc' | 's24-ultra';
+
 export interface AccountConfig {
   id: string;
   name: string;
@@ -22,6 +24,7 @@ export interface AccountConfig {
   profileDir: string;
   credentials?: AccountCredentials;
   proxy?: string | null;
+  userAgentProfile?: BrowserProfileName;
 }
 
 export interface SwarmWorkerProgress {
